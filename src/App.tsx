@@ -1,10 +1,9 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { useEffect } from 'react';
+import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { startSync } from './sync/engine';
 import { Shell } from './layout/Shell';
 import { Login } from './pages/Login';
-import { Invite } from './pages/Invite';
 import { Home } from './pages/Home';
 import { Lockes } from './pages/Lockes';
 import { NewLocke } from './pages/NewLocke';
@@ -31,12 +30,11 @@ import { Profile } from './pages/Profile';
 import { OwnerOnly } from './domain/useOwner';
 
 function Gate() {
-  const { loading, session, profile } = useAuth();
-  useEffect(() => (session && profile?.approved ? startSync() : undefined), [session, profile?.approved]);
+  const { loading, session } = useAuth();
+  useEffect(() => (session ? startSync() : undefined), [session]);
 
   if (loading) return <p className="splash" role="status">Cargando…</p>;
   if (!session) return <Login />;
-  if (!profile?.approved) return <Invite />;
   return (
     <Routes>
       <Route element={<Shell />}>
@@ -69,6 +67,61 @@ function Gate() {
   );
 }
 
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[HOF] Error en la interfaz:', error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="page" style={{ padding: '2rem', maxWidth: 640, margin: '2rem auto' }}>
+          <div className="panel">
+            <h1>Algo falló al cargar esta pantalla</h1>
+            <p className="msg msg--error" role="alert">
+              {this.state.error.message || String(this.state.error)}
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  this.setState({ error: null });
+                  window.location.hash = '#/';
+                }}
+              >
+                Volver al inicio
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => window.location.reload()}
+              >
+                Recargar aplicación
+              </button>
+            </div>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
-  return <HashRouter><AuthProvider><Gate /></AuthProvider></HashRouter>;
+  return (
+    <HashRouter>
+      <ErrorBoundary>
+        <AuthProvider>
+          <Gate />
+        </AuthProvider>
+      </ErrorBoundary>
+    </HashRouter>
+  );
 }

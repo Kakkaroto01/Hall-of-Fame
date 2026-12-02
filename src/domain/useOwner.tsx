@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
 import { db } from '../db/local';
+import { EmptyState } from '../ui/EmptyState';
+import { LockIcon, TrophyIcon } from '../ui/Icons';
 
 /** ¿Es mío este locke? undefined mientras carga. Un locke creado sin conexión aún sin `owner_id` es mío. */
 export function useIsMine(lockeId: string): boolean | undefined {
@@ -21,7 +23,21 @@ export function OwnerOnly({ children }: { children: ReactNode }) {
   const { id = '' } = useParams();
   const mine = useIsMine(id);
   if (mine === false) {
-    return <section className="page"><h1>Solo lectura</h1><p className="muted">Este locke es de otra persona: puedes verlo, pero solo su dueño puede modificarlo.</p><Link to={`/hall/${id}`}>Ver su Hall of Fame</Link></section>;
+    return (
+      <section className="page">
+        <EmptyState
+          icon={<LockIcon size={24} />}
+          title="Vista de solo lectura"
+          description="Este locke pertenece a otro entrenador: puedes visitar su Hall of Fame, pero no modificarlo."
+          action={
+            <Link to={`/hall/${id}`} className="btn btn--gold">
+              <TrophyIcon size={15} />
+              <span>Ver su Hall of Fame</span>
+            </Link>
+          }
+        />
+      </section>
+    );
   }
   return <>{children}</>;
 }

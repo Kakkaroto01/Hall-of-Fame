@@ -1,112 +1,180 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
 import { db } from '../db/local';
-import { searchUsers, sendRequest, acceptRequest, removeFriendship } from '../social/friends';
-import { SyncChip } from '../layout/Shell';
+import {
+  acceptRequest,
+  relationOf,
+  removeFriendship,
+  searchUsers,
+  sendRequest,
+  type FoundUser,
+} from '../social/friends';
+import { EmptyState } from '../ui/EmptyState';
+import { SearchIcon, UsersIcon } from '../ui/Icons';
+
+function initialsOf(name?: string | null): string {
+  const clean = (name ?? '').trim();
+  if (!clean) return '?';
+  const parts = clean.split(/\s+/);
+  return parts.length >= 2
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : clean.slice(0, 2).toUpperCase();
+}
 
 export function Friends() {
-  const { session, profile } = useAuth();
+  const { session } = useAuth();
   const me = session?.uid ?? null;
   const [query, setQuery] = useState('');
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchResults, setSearchResults] = useState<any[] | null>(null);
+  const [searchResults, setSearchResults] = useState<FoundUser[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [sending, setSending] = useState<Set<string>>(new Set());
 
-  const [friendships, setFriendships] = useState<any[]>([]);
-  const [profiles, setProfiles] = useState<any[]>([]);
+  const data = useLiveQuery(async () => {
+    const [friendships, profiles] = await Promise.all([
+      db.friendship.toArray(),
+      db.profile_cache.toArray(),
+    ]);
+    return { friendships, profiles };
+  }, []);
 
-  useEffect(() => {
-    db.friendship.toArray().then(setFriendships);
-    db.profile_cache.toArray().then(setProfiles);
-  }, [me]);
+  const friendships = data?.friendships ?? [];
+  const profiles = data?.profiles ?? [];
+  const accepted = friendships.filter((f) => f.status === 'accepted');
+  const incoming = friendships.filter((f) => f.status === 'pending' && f.addressee_id === me);
+  const outgoing = friendships.filter((f) => f.status === 'pending' && f.requester_id === me);
 
-  const relationOf = (other: string): 'friends' | 'sent' | 'received' | 'none' => {
-    const f = friendships.find((x: any) => (x.requester_id === me && x.addressee_id === other) || (x.requester_id === other && x.addressee_id === me));
-    if (!f) return 'none';
-    if (f.status === 'accepted') return 'friends';
-    return f.requester_id === me ? 'sent' : 'received';
-  };
-
-  const accepted = friendships.filter((f: any) => f.status === 'accepted');
-
-  const handleSearch = async () => {
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
     setSearchError(null);
     setSearchResults(null);
     if (!query.trim() || !me) return;
-    const r = await searchUsers(query, me);
-    if (!r.ok) { setSearchError((r as { message: string }).message); return; }
-    setSearchResults(r.data ?? []);
-  };
-
-  const handleAction = async (id: string, kind: 'accept' | 'remove') => {
-    setSending((prev) => new Set([...prev, id]));
+    setSearching(true);
     try {
-      if (kind === 'accept') await acceptRequest(id);
-      else await removeFriendship(id);
-      db.friendship.toArray().then(setFriendships);
+      const r = await searchUsers(query, me);
+      if (!r.ok) {
+        setSearchError('message' in r ? r.message : 'No se pudo buscar.');
+        return;
+      }
+      setSearchResults('data' in r ? r.data : []);
     } finally {
-      setSending((prev) => { const n = new Set(prev); n.delete(id); return n; });
+      setSearching(false);
     }
   };
 
-  const handleSend = async (id: string) => {
-    if (!me) return;
-    setSending((prev) => new Set([...prev, id]));
+  const handleAction = async (friendshipId: string, kind: 'accept' | 'remove') => {
+    setSending((prev) => new Set([...prev, friendshipId]));
     try {
-      await sendRequest(me, id);
-      db.friendship.toArray().then(setFriendships);
+      if (kind === 'accept') await acceptRequest(friendshipId);
+      else await removeFriendship(friendshipId);
     } finally {
-      setSending((prev) => { const n = new Set(prev); n.delete(id); return n; });
+      setSending((prev) => {
+        const next = new Set(prev);
+        next.delete(friendshipId);
+        return next;
+      });
+    }
+  };
+
+  const handleSend = async (userId: string) => {
+    if (!me) return;
+    setSending((prev) => new Set([...prev, userId]));
+    try {
+      await sendRequest(me, userId);
+    } finally {
+      setSending((prev) => {
+        const next = new Set(prev);
+        next.delete(userId);
+        return next;
+      });
     }
   };
 
   return (
     <section className="page">
       <div className="page__head">
-        <h1>Amigos</h1>
-        <SyncChip />
+        <div className="page__title-group">
+          <h1>Amigos</h1>
+          <p className="page__lead">
+            Conecta con otros entrenadores para visitar sus Hall of Fame y comparar resultados.
+          </p>
+        </div>
       </div>
 
-      <div style={{ maxWidth: '620px', marginBottom: 18 }}>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <form onSubmit={handleSearch} className="panel form">
+        <h2>Buscar entrenadores</h2>
+        <div className="actions">
           <input
-            type="text"
-            placeholder="Buscar nombre de usuario (mín. 3 caracteres)"
+            type="search"
+            placeholder="Nombre de usuario (mín. 3 caracteres)…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 200 }}
           />
-          <button className="btn btn--primary" onClick={handleSearch} disabled={!query.trim() || query.trim().length < 3}>
-            Buscar
+          <button
+            type="submit"
+            className="btn btn--primary"
+            disabled={searching || query.trim().length < 3}
+          >
+            <SearchIcon size={15} />
+            <span>{searching ? 'Buscando…' : 'Buscar'}</span>
           </button>
-        </label>
+        </div>
         {searchError && <p role="alert" className="msg msg--error">{searchError}</p>}
+
         {searchResults && searchResults.length > 0 && (
           <ul className="list">
-            {searchResults.map((u: any) => {
-              const rel = relationOf(u.id);
+            {searchResults.map((u) => {
+              const rel = me ? relationOf(friendships, me, u.id) : { relation: 'none' as const };
               return (
-                <li key={u.id} className="item item--col">
-                  <div>
-                    <h3>{u.display_name}</h3>
-                    <p className="muted small">@{u.username}</p>
+                <li key={u.id} className="item">
+                  <div className="actions">
+                    <span className="avatar" aria-hidden="true">
+                      {u.avatar_url ? <img src={u.avatar_url} alt="" /> : initialsOf(u.display_name)}
+                    </span>
+                    <div>
+                      <h3>{u.display_name}</h3>
+                      <p className="muted small">@{u.username}</p>
+                    </div>
                   </div>
                   <div className="actions">
-                    {rel === 'none' && (
-                      <button className="btn btn--ghost" onClick={() => void handleSend(u.id)} disabled={sending.has(u.id)}>
-                        {sending.has(u.id) ? '…' : 'Enviar solicitud'}
+                    {rel.relation === 'none' && (
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => void handleSend(u.id)}
+                        disabled={sending.has(u.id)}
+                      >
+                        {sending.has(u.id) ? 'Enviando…' : 'Enviar solicitud'}
                       </button>
                     )}
-                    {rel === 'sent' && <span className="muted small">Solicitud enviada</span>}
-                    {rel === 'received' && (
+                    {rel.relation === 'sent' && <span className="pill">Solicitud enviada</span>}
+                    {rel.relation === 'received' && rel.id && (
                       <>
-                        <button className="btn btn--ghost" onClick={() => void handleAction(u.id, 'accept')} disabled={sending.has(u.id)}>Aceptar</button>
-                        <button className="btn btn--ghost" onClick={() => void handleAction(u.id, 'remove')} disabled={sending.has(u.id)}>Rechazar</button>
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          onClick={() => void handleAction(rel.id!, 'accept')}
+                          disabled={sending.has(rel.id)}
+                        >
+                          Aceptar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => void handleAction(rel.id!, 'remove')}
+                          disabled={sending.has(rel.id)}
+                        >
+                          Rechazar
+                        </button>
                       </>
                     )}
-                    {rel === 'friends' && (
-                      <button className="btn btn--ghost" onClick={() => void handleAction(u.id, 'remove')} disabled={sending.has(u.id)}>Eliminar</button>
+                    {rel.relation === 'friends' && (
+                      <Link to={`/amigos/${u.id}`} className="btn btn--secondary btn--sm">
+                        Ver perfil
+                      </Link>
                     )}
                   </div>
                 </li>
@@ -114,26 +182,111 @@ export function Friends() {
             })}
           </ul>
         )}
-        {searchResults && searchResults.length === 0 && query.trim().length >= 3 && <p className="muted">No se encontró ningún usuario.</p>}
-      </div>
+        {searchResults && searchResults.length === 0 && (
+          <p className="muted small">No se encontró ningún entrenador con ese nombre.</p>
+        )}
+      </form>
 
-      <h2>Tus amistades</h2>
+      {(incoming.length > 0 || outgoing.length > 0) && (
+        <div className="stack">
+          <h2>Solicitudes pendientes ({incoming.length + outgoing.length})</h2>
+          <ul className="list">
+            {incoming.map((f) => {
+              const p = profiles.find((x) => x.id === f.requester_id);
+              return (
+                <li key={f.id} className="item">
+                  <div className="actions">
+                    <span className="avatar" aria-hidden="true">{initialsOf(p?.display_name)}</span>
+                    <div>
+                      <h3>{p?.display_name ?? 'Entrenador'}</h3>
+                      <p className="muted small">@{p?.username ?? f.requester_id} · Quiere ser tu amigo</p>
+                    </div>
+                  </div>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      onClick={() => void handleAction(f.id, 'accept')}
+                      disabled={sending.has(f.id)}
+                    >
+                      Aceptar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => void handleAction(f.id, 'remove')}
+                      disabled={sending.has(f.id)}
+                    >
+                      Rechazar
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+            {outgoing.map((f) => {
+              const p = profiles.find((x) => x.id === f.addressee_id);
+              return (
+                <li key={f.id} className="item">
+                  <div className="actions">
+                    <span className="avatar" aria-hidden="true">{initialsOf(p?.display_name)}</span>
+                    <div>
+                      <h3>{p?.display_name ?? 'Entrenador'}</h3>
+                      <p className="muted small">@{p?.username ?? f.addressee_id} · Solicitud enviada</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => void handleAction(f.id, 'remove')}
+                    disabled={sending.has(f.id)}
+                  >
+                    Cancelar
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="section-head">
+        <h2>Tus amistades ({accepted.length})</h2>
+      </div>
       {accepted.length === 0 ? (
-        <p className="muted">No tienes amistades todavía.</p>
+        <EmptyState
+          icon={<UsersIcon size={24} />}
+          title="No tienes amistades todavía"
+          description="Busca el nombre de usuario de tus amigos para compartir aventuras y ver sus vitrinas."
+        />
       ) : (
         <ul className="list">
-          {accepted.map((f: any) => {
+          {accepted.map((f) => {
             const other = f.requester_id === me ? f.addressee_id : f.requester_id;
-            const p = profiles.find((x: any) => x.id === other);
+            const p = profiles.find((x) => x.id === other);
             return (
-              <li key={f.id} className="item item--col">
-                <div>
-                  <h3>
-                    <Link to={`/amigos/${other}`}>{p?.display_name ?? 'Desconocido'}</Link>
-                  </h3>
-                  <p className="muted small">@{p?.username ?? ''}</p>
+              <li key={f.id} className="item">
+                <div className="actions">
+                  <span className="avatar" aria-hidden="true">
+                    {p?.avatar_url ? <img src={p.avatar_url} alt="" /> : initialsOf(p?.display_name)}
+                  </span>
+                  <div>
+                    <h3>
+                      <Link to={`/amigos/${other}`}>{p?.display_name ?? 'Entrenador'}</Link>
+                    </h3>
+                    <p className="muted small">@{p?.username ?? other}</p>
+                  </div>
                 </div>
-                <button className="btn btn--ghost" onClick={() => void handleAction(f.id, 'remove')}>Eliminar</button>
+                <div className="actions">
+                  <Link to={`/amigos/${other}`} className="btn btn--secondary btn--sm">Ver Hall</Link>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => void handleAction(f.id, 'remove')}
+                    disabled={sending.has(f.id)}
+                  >
+                    Eliminar
+                  </button>
+                </div>
               </li>
             );
           })}

@@ -1,20 +1,19 @@
-import {
-  getFirebaseDb,
-  collection,
-  query,
-  getDocs,
-} from '../lib/firebase';
+import { getFirebaseRtdb, rtdbGet, rtdbRef } from '../lib/firebase';
 import { db, type FormRow, type SpeciesRow } from '../db/local';
 import type { CarouselGame } from '../ui/GameCarousel';
 
 const DAY = 24 * 3600 * 1000;
 
 async function fetchAll<T>(collectionName: string): Promise<T[]> {
-  const fb = getFirebaseDb();
-  const snap = await getDocs(collection(fb, collectionName));
-  const out: T[] = [];
-  snap.forEach((d) => out.push({ id: d.id, ...d.data() } as T));
-  return out;
+  const rtdb = getFirebaseRtdb();
+  const snap = await rtdbGet(rtdbRef(rtdb, `hof/catalog/${collectionName}`));
+  if (!snap.exists()) return [];
+  const val = snap.val();
+  if (Array.isArray(val)) return val.filter(Boolean) as T[];
+  return Object.entries(val as Record<string, Record<string, unknown>>).map(([id, data]) => ({
+    id,
+    ...data,
+  })) as T[];
 }
 
 /** Copia el catálogo de juegos a la base local (se refresca como mucho una vez al día). */
@@ -46,10 +45,16 @@ export async function loadCarouselGames(): Promise<CarouselGame[]> {
   return games
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'es'))
     .map((g) => ({
-      id: g.id, name: g.name, kind: g.kind, coverUrl: g.cover_url,
+      id: g.id,
+      name: g.name,
+      kind: g.kind,
+      coverUrl: g.cover_url,
       groupName: groupById.get(g.group_id ?? '')?.name ?? 'Hackroms y fangames',
       accent: groupById.get(g.group_id ?? '')?.theme?.accent ?? '#546e7a',
-      versions: versions.filter((v: any) => v.game_id === g.id).sort((a: any, b: any) => a.sort_order - b.sort_order).map((v: any) => v.label),
+      versions: versions
+        .filter((v: any) => v.game_id === g.id)
+        .sort((a: any, b: any) => a.sort_order - b.sort_order)
+        .map((v: any) => v.label),
     }));
 }
 

@@ -16,7 +16,7 @@ export const MEDALS: Record<string, { shape: Shape; fill: string; label: string 
   league_mvp:      { shape: 'crown',   fill: '#7a4fc4', label: 'MVP de la Liga' },
   game_mvp:        { shape: 'diamond', fill: '#2c6fd6', label: 'MVP del juego' },
   battle_mvp:      { shape: 'circle',  fill: '#c9363f', label: 'MVP de combate' },
-  series_mvp:      { shape: 'crown',   fill: '#c78a00', label: 'MVP de la serie' },
+  series_mvp:      { shape: 'crown',   fill: '#d99b26', label: 'MVP de la serie' },
   dualocke_legend: { shape: 'shield',  fill: '#6c3fa0', label: 'Leyenda de Dualocke' },
 };
 
@@ -26,9 +26,11 @@ export function Medal({ medalKey, label, size = 28 }: { medalKey: string; label?
   return (
     <svg className="hof-medal" width={size} height={size} viewBox="0 0 24 24" role="img" aria-label={text}>
       <title>{text}</title>
-      {m.shape === 'circle'
-        ? <circle cx="12" cy="12" r="10" fill={m.fill} stroke="#fff" strokeWidth="1.6" />
-        : <polygon points={POINTS[m.shape]} fill={m.fill} stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />}
+      {m.shape === 'circle' ? (
+        <circle cx="12" cy="12" r="10" fill={m.fill} stroke="rgba(255,255,255,0.9)" strokeWidth="1.6" />
+      ) : (
+        <polygon points={POINTS[m.shape]} fill={m.fill} stroke="rgba(255,255,255,0.9)" strokeWidth="1.6" strokeLinejoin="round" />
+      )}
     </svg>
   );
 }

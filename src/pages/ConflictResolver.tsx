@@ -1,180 +1,187 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/local';
 import { resolveConflict as resolveSyncConflict } from '../sync/engine';
-import { SyncChip } from '../layout/Shell';
+import { showValue } from '../domain/history';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
+import { EmptyState } from '../ui/EmptyState';
+import { CheckIcon } from '../ui/Icons';
+
+const LABELS: Record<string, string> = {
+  nickname: 'Apodo',
+  level: 'Nivel',
+  gender: 'Sexo',
+  nature: 'Naturaleza',
+  ability: 'Habilidad',
+  moves: 'Movimientos',
+  held_item: 'Objeto',
+  is_shiny: 'Variocolor',
+  stats: 'Estadísticas',
+  ivs: 'IV',
+  evs: 'EV',
+  tera_type: 'Teratipo',
+  visibility: 'Visibilidad',
+};
+
+type PickMode = 'local' | 'server' | 'custom';
 
 export function ConflictResolver() {
-  const [conflicts, setConflicts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const conflicts = useLiveQuery(() => db.conflicts.where('status').equals('open').toArray(), []);
   const [resolving, setResolving] = useState<string | null>(null);
-  const [mergedValues, setMergedValues] = useState<Record<string, Record<string, unknown>>>({});
+  const [choices, setChoices] = useState<Record<string, Record<string, { mode: PickMode; value: unknown }>>>({});
 
-  useEffect(() => {
-    db.conflicts.where('status').equals('open').toArray().then(setConflicts).then(() => setLoading(false));
-  }, []);
+  if (conflicts === undefined) {
+    return (
+      <section className="page">
+        <p className="muted">Cargando conflictos…</p>
+      </section>
+    );
+  }
 
-  const getFieldLabel = (field: string): string => {
-    const labels: Record<string, string> = {
-      nickname: 'Apodo', level: 'Nivel', gender: 'Sexo', nature: 'Naturaleza',
-      ability: 'Habilidad', moves: 'Movimientos', held_item: 'Objeto',
-      is_shiny: 'Variocolor', stats: 'Estadísticas', ivs: 'IV', evs: 'EV',
-      tera_type: 'Teratipo', visibility: 'Visibilidad',
-    };
-    return labels[field] ?? field;
+  const pickField = (conflictId: string, field: string, mode: PickMode, value: unknown) => {
+    setChoices((prev) => ({
+      ...prev,
+      [conflictId]: {
+        ...(prev[conflictId] ?? {}),
+        [field]: { mode, value },
+      },
+    }));
   };
 
-  const showValue = (v: unknown): string => {
-    if (v === null || v === undefined || v === '') return '—';
-    if (typeof v === 'boolean') return v ? 'Sí' : 'No';
-    if (Array.isArray(v)) return v.join(', ') || '—';
-    if (typeof v === 'object') return Object.entries(v as Record<string, number>).map(([k, n]) => `${k} ${n}`).join(' · ');
-    return String(v);
-  };
-
-  const resolveConflict = async (conflictId: string) => {
-    const merged = mergedValues[conflictId];
-    if (!merged) return;
-    setResolving(conflictId);
+  const resolveConflict = async (conflict: (typeof conflicts)[number]) => {
+    const picked = choices[conflict.id] ?? {};
+    const fields = new Set([...Object.keys(conflict.local), ...Object.keys(conflict.server)]);
+    const merged: Record<string, unknown> = {};
+    for (const f of fields) {
+      merged[f] = f in picked ? picked[f].value : conflict.local[f];
+    }
+    setResolving(conflict.id);
     try {
-      await resolveSyncConflict(conflictId, merged);
-      setConflicts(prev => prev.filter(c => c.id !== conflictId));
-      delete mergedValues[conflictId];
-      setMergedValues({ ...mergedValues });
+      await resolveSyncConflict(conflict.id, merged);
     } finally {
       setResolving(null);
     }
   };
 
-  if (loading) return <section className="page"><p className="muted">Cargando conflictos…</p></section>;
-
-  if (conflicts.length === 0) {
-    return (
-      <section className="page">
-        <div className="page__head">
-          <h1>Resolución de conflictos</h1>
-          <Link to="/lockes" className="btn btn--ghost">Volver a mis lockes</Link>
-        </div>
-        <p className="muted">No hay conflictos pendientes de resolver.</p>
-      </section>
-    );
-  }
-
   return (
-    <section className="page">
+    <section className="page page--wide">
+      <Breadcrumbs items={[{ label: 'Perfil', to: '/perfil' }, { label: 'Conflictos' }]} />
+
       <div className="page__head">
-        <h1>Resolución de conflictos</h1>
-        <Link to="/lockes" className="btn btn--ghost">Volver a mis lockes</Link>
+        <div className="page__title-group">
+          <h1>Resolución de conflictos</h1>
+          <p className="page__lead">
+            Cuando una fila cambia en dos dispositivos sin conexión, conservamos ambas versiones para que elijas qué mantener.
+          </p>
+        </div>
+        <Link to="/lockes" className="btn btn--secondary">Volver a mis lockes</Link>
       </div>
-      <p className="muted">
-        Se detectaron conflictos al sincronizar. Para cada uno, elige qué versión conservar
-        o combina ambas. No se sobrescribe nada automáticamente.
-      </p>
 
-      {conflicts.map((conflict: any) => {
-        const local = conflict.local as Record<string, unknown>;
-        const server = conflict.server as Record<string, unknown>;
-        const fields = new Set([...Object.keys(local), ...Object.keys(server)]);
-        const currentMerged = mergedValues[conflict.id] || {};
+      {conflicts.length === 0 ? (
+        <EmptyState
+          icon={<CheckIcon size={24} />}
+          title="No hay conflictos pendientes"
+          description="Todos tus cambios locales y en la nube están en sintonía."
+          action={<Link to="/" className="btn btn--primary">Ir al inicio</Link>}
+        />
+      ) : (
+        <div className="stack">
+          {conflicts.map((conflict) => {
+            const fields = Array.from(new Set([...Object.keys(conflict.local), ...Object.keys(conflict.server)]));
+            const current = choices[conflict.id] ?? {};
 
-        return (
-          <div key={conflict.id} style={{ border: '1px solid var(--line)', borderRadius: '12px', padding: '16px', marginBottom: 20, background: 'var(--panel)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 12 }}>
-              <div>
-                <h2 style={{ margin: '0 0 4px', fontSize: '1.1rem' }}>Conflicto: {conflict.table}</h2>
-                <p className="muted small" style={{ margin: 0 }}>ID: {conflict.id}</p>
-              </div>
-              {resolving === conflict.id && (
-                <span className="muted small">Guardando…</span>
-              )}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
-              <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '10px' }}>
-                <h4 style={{ margin: '0 0 8px', color: 'var(--soft)', fontSize: '.85rem' }}>Tu versión (local)</h4>
-                {Array.from(fields).map((f) => (
-                  <div key={f} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.85rem', marginBottom: 4 }}>
-                    <span className="muted">{getFieldLabel(f)}:</span>
-                    <span>{showValue(local[f])}</span>
+            return (
+              <div key={conflict.id} className="panel">
+                <div className="section-head">
+                  <div>
+                    <h2>Conflicto en {conflict.table}</h2>
+                    <p className="muted small">ID: {conflict.id}</p>
                   </div>
-                ))}
-              </div>
-              <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '10px', background: 'color-mix(in srgb, var(--accent) 5%, #fff)' }}>
-                <h4 style={{ margin: '0 0 8px', color: 'var(--soft)', fontSize: '.85rem' }}>Servidor</h4>
-                {Array.from(fields).map((f) => (
-                  <div key={f} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.85rem', marginBottom: 4 }}>
-                    <span className="muted">{getFieldLabel(f)}:</span>
-                    <span>{showValue(server[f])}</span>
-                  </div>
-                ))}
-              </div>
-              <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '10px' }}>
-                <h4 style={{ margin: '0 0 8px', color: 'var(--soft)', fontSize: '.85rem' }}>Versión final</h4>
-                {Array.from(fields).map((f) => {
-                  const currentValue = currentMerged[f];
-                  const isChanged = currentValue !== undefined && currentValue !== local[f] && currentValue !== server[f];
-                  return (
-                    <div key={f} style={{ marginBottom: 8 }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.85rem' }}>
-                        <input
-                          type="radio"
-                          name={`merge-${conflict.id}-${f}`}
-                          value="local"
-                          checked={!isChanged && currentValue === undefined}
-                          onChange={() => setMergedValues({ ...mergedValues, [conflict.id]: { ...currentMerged, [f]: local[f] } })}
-                        />
-                        <span>Local</span>
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.85rem' }}>
-                        <input
-                          type="radio"
-                          name={`merge-${conflict.id}-${f}`}
-                          value="server"
-                          checked={!isChanged && currentValue === undefined}
-                          onChange={() => setMergedValues({ ...mergedValues, [conflict.id]: { ...currentMerged, [f]: server[f] } })}
-                        />
-                        <span>Servidor</span>
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.85rem' }}>
-                        <input
-                          type="radio"
-                          name={`merge-${conflict.id}-${f}`}
-                          value="custom"
-                          checked={isChanged}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? null : e.target.value;
-                            setMergedValues({ ...mergedValues, [conflict.id]: { ...currentMerged, [f]: val } });
-                          }}
-                        />
-                        <span>Personalizado:</span>
-                        <input
-                          type="text"
-                          value={String(currentValue ?? '')}
-                          onChange={(e) => setMergedValues({ ...mergedValues, [conflict.id]: { ...currentMerged, [f]: e.target.value } })}
-                          style={{ marginLeft: '6px', fontSize: '.8rem', padding: '2px 6px' }}
-                        />
-                      </label>
-                      <p className="muted small" style={{ margin: '2px 0 0' }}>
-                        Local: {showValue(local[f])} · Servidor: {showValue(server[f])}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    onClick={() => void resolveConflict(conflict)}
+                    disabled={resolving === conflict.id}
+                  >
+                    {resolving === conflict.id ? 'Resolviendo…' : 'Aplicar y resolver'}
+                  </button>
+                </div>
 
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button
-                className="btn btn--ghost"
-                onClick={() => resolveConflict(conflict.id)}
-                disabled={resolving === conflict.id}
-              >
-                {resolving === conflict.id ? 'Resolviendo…' : 'Resolver conflicto'}
-              </button>
-            </div>
-          </div>
-        );
-      })}
+                <div className="conflict-grid">
+                  <div className="conflict-col">
+                    <h3>Tu versión (local)</h3>
+                    {fields.map((f) => (
+                      <div key={f} className="small">
+                        <span className="muted">{LABELS[f] ?? f}: </span>
+                        <strong>{showValue(conflict.local[f])}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="conflict-col conflict-col--server">
+                    <h3>Servidor</h3>
+                    {fields.map((f) => (
+                      <div key={f} className="small">
+                        <span className="muted">{LABELS[f] ?? f}: </span>
+                        <strong>{showValue(conflict.server[f])}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="conflict-col">
+                    <h3>Versión final</h3>
+                    {fields.map((f) => {
+                      const entry = current[f] ?? { mode: 'local' as PickMode, value: conflict.local[f] };
+                      return (
+                        <div key={f} className="stack" style={{ gap: 4, paddingBottom: 8, borderBottom: '1px solid var(--line)' }}>
+                          <strong className="small">{LABELS[f] ?? f}</strong>
+                          <label className="choice small">
+                            <input
+                              type="radio"
+                              name={`merge-${conflict.id}-${f}`}
+                              checked={entry.mode === 'local'}
+                              onChange={() => pickField(conflict.id, f, 'local', conflict.local[f])}
+                            />
+                            <span>Local ({showValue(conflict.local[f])})</span>
+                          </label>
+                          <label className="choice small">
+                            <input
+                              type="radio"
+                              name={`merge-${conflict.id}-${f}`}
+                              checked={entry.mode === 'server'}
+                              onChange={() => pickField(conflict.id, f, 'server', conflict.server[f])}
+                            />
+                            <span>Servidor ({showValue(conflict.server[f])})</span>
+                          </label>
+                          <label className="choice small">
+                            <input
+                              type="radio"
+                              name={`merge-${conflict.id}-${f}`}
+                              checked={entry.mode === 'custom'}
+                              onChange={() => pickField(conflict.id, f, 'custom', entry.value ?? '')}
+                            />
+                            <span>Otro:</span>
+                            <input
+                              type="text"
+                              value={entry.mode === 'custom' ? String(entry.value ?? '') : ''}
+                              onFocus={() => {
+                                if (entry.mode !== 'custom') pickField(conflict.id, f, 'custom', String(entry.value ?? ''));
+                              }}
+                              onChange={(e) => pickField(conflict.id, f, 'custom', e.target.value)}
+                              style={{ padding: '4px 8px', fontSize: '0.82rem' }}
+                            />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

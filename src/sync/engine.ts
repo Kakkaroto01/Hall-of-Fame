@@ -1,22 +1,36 @@
 import {
+  cleanForRtdb,
   getFirebaseAuth,
-  getFirebaseDb,
-  doc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  query,
-  where,
-  onSnapshot,
-  serverTimestamp,
-  getDocs,
+  getFirebaseRtdb,
+  rtdbGet,
+  rtdbOnValue,
+  rtdbRef,
+  rtdbRemove,
+  rtdbSet,
+  rtdbUpdate,
+  type DataSnapshot,
+  type Unsubscribe,
 } from '../lib/firebase';
-import { db as localDb, purgeOthersCache, SYNC_TABLES, type OutboxOp, type SyncTable, type LocalRow } from '../db/local';
+import {
+  db as localDb,
+  SYNC_TABLES,
+  type EntryVersionRow,
+  type FriendshipRow,
+  type LocalRow,
+  type OutboxOp,
+  type ProfileRow,
+  type StageSnapshotRow,
+  type TeamMemberRow,
+} from '../db/local';
 
-let running = false;
+let activeUnsubs: Unsubscribe[] = [];
 
-/** Envía la cola local a Firestore. */
+export function stopPull(): void {
+  for (const unsub of activeUnsubs) unsub();
+  activeUnsubs = [];
+}
+
+/** Envía la cola local a Firebase Realtime Database (`/hof/{tabla}/{uid}/{rowId}`). */
 export async function push(): Promise<void> {
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
@@ -33,81 +47,245 @@ export async function push(): Promise<void> {
       } else {
         await pushUpdate(op, user.uid);
       }
-    } catch (e: any) {
-      await localDb.outbox.update(op.id!, { status: 'error', error: String(e?.message ?? e) });
+    } catch (e: unknown) {
+      await localDb.outbox.update(op.id!, {
+        status: 'error',
+        error: String((e as { message?: string })?.message ?? e),
+      });
     }
   }
 }
 
 async function pushMember(op: OutboxOp, uid: string) {
   const { locke_id, entry_id } = op.patch as { locke_id: string; entry_id: string };
-  const fb = getFirebaseDb();
-  const ref = doc(fb, 'league_team_member', `${locke_id}_${entry_id}`);
+  const rtdb = getFirebaseRtdb();
+  const node = rtdbRef(rtdb, `hof/league_team_member/${uid}/${locke_id}_${entry_id}`);
   if (op.kind === 'insert') {
-    await setDoc(ref, { locke_id, entry_id, owner_id: uid, created_at: serverTimestamp() }, { merge: true });
+    await rtdbSet(
+      node,
+      cleanForRtdb({ locke_id, entry_id, owner_id: uid, created_at: new Date().toISOString() }),
+    );
   } else {
-    await deleteDoc(ref);
+    await rtdbRemove(node);
   }
   await localDb.outbox.delete(op.id!);
 }
 
 async function pushInsert(op: OutboxOp, uid: string) {
-  const fb = getFirebaseDb();
-  const ref = doc(fb, op.table as string, op.rowId);
-  await setDoc(ref, { ...op.patch, owner_id: uid, created_at: serverTimestamp() }, { merge: true });
+  const rtdb = getFirebaseRtdb();
+  const node = rtdbRef(rtdb, `hof/${op.table}/${uid}/${op.rowId}`);
+  const now = new Date().toISOString();
+  await rtdbSet(
+    node,
+    cleanForRtdb({
+      id: op.rowId,
+      version: op.baseVersion || 1,
+      ...op.patch,
+      owner_id: uid,
+      created_at: (op.patch.created_at as string | undefined) ?? now,
+      updated_at: now,
+    }),
+  );
   await localDb.outbox.delete(op.id!);
 }
 
 async function pushUpdate(op: OutboxOp, uid: string) {
-  const fb = getFirebaseDb();
-  const ref = doc(fb, op.table as string, op.rowId);
-  await updateDoc(ref, { ...op.patch, owner_id: uid, updated_at: serverTimestamp() });
+  const rtdb = getFirebaseRtdb();
+  const node = rtdbRef(rtdb, `hof/${op.table}/${uid}/${op.rowId}`);
+  await rtdbUpdate(
+    node,
+    cleanForRtdb({
+      ...op.patch,
+      owner_id: uid,
+      updated_at: new Date().toISOString(),
+    }),
+  );
   await localDb.outbox.delete(op.id!);
 }
 
-/** Descarga cambios de Firestore. */
+/**
+ * Importa lockes creados en la app móvil / launcher (`/user_lockes/{uid}` y `/lockes/{lockeId}`)
+ * hacia Dexie si aún no existen localmente, sin pisar extensiones de Hall of Fame.
+ */
+async function syncPokeLockeRuns(uid: string): Promise<void> {
+  const rtdb = getFirebaseRtdb();
+  const idxSnap = await rtdbGet(rtdbRef(rtdb, `user_lockes/${uid}`)).catch(() => null);
+  if (!idxSnap || !idxSnap.exists()) return;
+  const map = idxSnap.val() as Record<string, Record<string, unknown>>;
+  const ids = Object.keys(map ?? {});
+  for (const lockeId of ids) {
+    const existing = await localDb.locke.get(lockeId);
+    if (existing) continue;
+    const summary = map[lockeId] ?? {};
+    const fullSnap = await rtdbGet(rtdbRef(rtdb, `lockes/${lockeId}`)).catch(() => null);
+    const full = (fullSnap?.exists() ? fullSnap.val() : summary) as Record<string, unknown>;
+    const lastActive = typeof full.lastActive === 'number' ? new Date(full.lastActive).toISOString() : new Date().toISOString();
+    await localDb.locke.put({
+      id: lockeId,
+      version: 1,
+      owner_id: uid,
+      title: String(full.nombre ?? summary.nombre ?? 'Aventura PokeLocke'),
+      game_version_id: null,
+      pokelocke_game: typeof full.juego === 'string' ? full.juego : null,
+      started_on: lastActive.slice(0, 10),
+      status: 'in_progress',
+      result: null,
+      visibility: 'friends',
+      source: 'pokelocke',
+      updated_at: lastActive,
+    });
+  }
+}
+
+/** Escucha en tiempo real `/hof/{tabla}/{uid}` en RTDB y sincroniza con Dexie. */
 export async function pull(): Promise<void> {
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
   if (!user) return;
 
-  const fb = getFirebaseDb();
+  stopPull();
+  const rtdb = getFirebaseRtdb();
+
   for (const table of SYNC_TABLES) {
-    const q = query(collection(fb, table), where('owner_id', '==', user.uid));
-    const unsub = onSnapshot(q, (snap) => {
-      snap.docChanges().forEach(async (change) => {
-        if (change.type === 'added' || change.type === 'modified') {
-          await (localDb[table as keyof typeof localDb] as any).put({ id: change.doc.id, ...change.doc.data(), updated_at: new Date().toISOString() });
-        } else if (change.type === 'removed') {
-          await (localDb[table as keyof typeof localDb] as any).delete(change.doc.id);
-        }
-      });
+    const node = rtdbRef(rtdb, `hof/${table}/${user.uid}`);
+    const unsub = rtdbOnValue(node, (snap: DataSnapshot) => {
+      if (!snap.exists()) return;
+      const val = snap.val() as Record<string, Record<string, unknown>>;
+      const rows: LocalRow[] = Object.entries(val).map(([id, data]) => ({
+        id,
+        version: typeof data.version === 'number' ? data.version : 1,
+        ...data,
+        owner_id: (data.owner_id as string | undefined) ?? user.uid,
+        updated_at: (data.updated_at as string | undefined) ?? new Date().toISOString(),
+      }));
+      void localDb.rows(table).bulkPut(rows);
     });
-    // onSnapshot se mantiene activo; en una app real se gestionaría la suscripción.
+    activeUnsubs.push(unsub);
   }
+
+  // Equipo de la Liga
+  const teamUnsub = rtdbOnValue(rtdbRef(rtdb, `hof/league_team_member/${user.uid}`), (snap: DataSnapshot) => {
+    if (!snap.exists()) return;
+    const val = snap.val() as Record<string, TeamMemberRow>;
+    const rows = Object.values(val).filter((m) => m && m.locke_id && m.entry_id);
+    if (rows.length > 0) void localDb.league_team_member.bulkPut(rows);
+  });
+  activeUnsubs.push(teamUnsub);
+
+  // Historial de versiones/etapas enviadas por el launcher
+  const verUnsub = rtdbOnValue(rtdbRef(rtdb, `hof/entry_version/${user.uid}`), (snap: DataSnapshot) => {
+    if (!snap.exists()) return;
+    const byEntry = snap.val() as Record<string, Record<string, EntryVersionRow>>;
+    const rows: EntryVersionRow[] = [];
+    for (const [entryId, seqMap] of Object.entries(byEntry ?? {})) {
+      for (const [seqKey, item] of Object.entries(seqMap ?? {})) {
+        if (!item) continue;
+        rows.push({
+          ...item,
+          id: item.id ?? `${entryId}:${seqKey}`,
+          entry_id: item.entry_id ?? entryId,
+          seq: typeof item.seq === 'number' ? item.seq : Number(seqKey) || 1,
+        });
+      }
+    }
+    if (rows.length > 0) void localDb.entry_version.bulkPut(rows);
+  });
+  activeUnsubs.push(verUnsub);
+
+  // Snapshots de equipos por etapa enviados por el launcher
+  const stageUnsub = rtdbOnValue(rtdbRef(rtdb, `hof/stage_snapshot/${user.uid}`), (snap: DataSnapshot) => {
+    if (!snap.exists()) return;
+    const val = snap.val() as Record<string, StageSnapshotRow>;
+    const rows: StageSnapshotRow[] = Object.entries(val ?? {})
+      .filter(([, item]) => Boolean(item && item.locke_id))
+      .map(([id, item]) => ({
+        ...item,
+        id: item.id ?? id,
+        owner_id: item.owner_id ?? user.uid,
+        entry_ids: Array.isArray(item.entry_ids) ? item.entry_ids : [],
+        team: Array.isArray(item.team) ? item.team : undefined,
+      }));
+    if (rows.length > 0) void localDb.stage_snapshot.bulkPut(rows);
+  });
+  activeUnsubs.push(stageUnsub);
+
+  await syncPokeLockeRuns(user.uid);
 }
 
-/** Descarga amistades y perfiles de implicados. */
+/**
+ * Descarga amistades desde `/users/{uid}/friends` (formato PokeLocke `usuario#1234` o `usuario_1234`)
+ * y `/hof/friendships`, y resuelve los perfiles en `profile_cache`.
+ */
 export async function pullFriends(): Promise<void> {
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
   if (!user) return;
-  const fb = getFirebaseDb();
-  const q = query(collection(fb, 'friendships'), where('requester_id', '==', user.uid));
-  const snap = await getDocs(q);
-  const rows: any[] = [];
-  snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-  // Guardar en Dexie (friendship)
-  await localDb.friendship.clear();
-  await localDb.friendship.bulkPut(rows as any);
-  // Perfiles de los otros usuarios
-  const others = [...new Set(rows.flatMap((r) => [r.requester_id, r.addressee_id]).filter((x: string) => x !== user.uid))];
-  if (others.length) {
-    const profSnap = await getDocs(query(collection(fb, 'profiles'), where('__name__', 'in', others)));
-    const profiles: any[] = [];
-    profSnap.forEach((d) => profiles.push({ id: d.id, ...d.data() }));
-    await localDb.profile_cache.bulkPut(profiles as any);
+  const rtdb = getFirebaseRtdb();
+
+  const [meSnap, hofFriendSnap, usersSnap] = await Promise.all([
+    rtdbGet(rtdbRef(rtdb, `users/${user.uid}`)).catch(() => null),
+    rtdbGet(rtdbRef(rtdb, 'hof/friendships')).catch(() => null),
+    rtdbGet(rtdbRef(rtdb, 'users')).catch(() => null),
+  ]);
+
+  const allUsers = (usersSnap?.exists() ? usersSnap.val() : {}) as Record<string, Record<string, unknown>>;
+  const byTag = new Map<string, string>();
+  const profiles: ProfileRow[] = [];
+
+  for (const [uid, u] of Object.entries(allUsers)) {
+    if (!u || typeof u !== 'object') continue;
+    const username = String(u.usuario ?? u.username ?? uid.slice(0, 8));
+    const disc = typeof u.discriminator === 'string' ? u.discriminator : '';
+    if (disc) {
+      byTag.set(`${username.toLowerCase()}#${disc}`, uid);
+      byTag.set(`${username.toLowerCase()}_${disc}`, uid);
+    }
+    byTag.set(username.toLowerCase(), uid);
+    profiles.push({
+      id: uid,
+      username,
+      display_name: String(u.display_name ?? username),
+      avatar_url: typeof u.avatar_url === 'string' ? u.avatar_url : null,
+    });
   }
+
+  const friendships: FriendshipRow[] = [];
+  const seen = new Set<string>();
+
+  // 1. Amistades nativas de PokeLocke (`/users/{uid}/friends`)
+  const rawFriends = meSnap?.exists() ? (meSnap.val()?.friends as string[] | undefined) : undefined;
+  if (Array.isArray(rawFriends)) {
+    for (const tag of rawFriends) {
+      const friendUid = byTag.get(String(tag).toLowerCase());
+      if (!friendUid || friendUid === user.uid) continue;
+      const key = [user.uid, friendUid].sort().join(':');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      friendships.push({
+        id: `pokelocke:${key}`,
+        requester_id: user.uid,
+        addressee_id: friendUid,
+        status: 'accepted',
+      });
+    }
+  }
+
+  // 2. Solicitudes/amistades gestionadas desde Hall of Fame (`/hof/friendships`)
+  if (hofFriendSnap?.exists()) {
+    const map = hofFriendSnap.val() as Record<string, FriendshipRow>;
+    for (const [id, f] of Object.entries(map ?? {})) {
+      if (!f) continue;
+      if (f.requester_id !== user.uid && f.addressee_id !== user.uid) continue;
+      const key = [f.requester_id, f.addressee_id].sort().join(':');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      friendships.push({ ...f, id });
+    }
+  }
+
+  await localDb.friendship.clear();
+  if (friendships.length > 0) await localDb.friendship.bulkPut(friendships);
+  if (profiles.length > 0) await localDb.profile_cache.bulkPut(profiles);
 }
 
 /** Sincroniza al abrir y cada 30 s. */
@@ -115,17 +293,25 @@ export function startSync(): () => void {
   const trigger = () => void (push().then(() => pull()).then(() => pullFriends()));
   const timer = window.setInterval(trigger, 30_000);
   trigger();
-  return () => window.clearInterval(timer);
+  return () => {
+    window.clearInterval(timer);
+    stopPull();
+  };
 }
 
-/** Resuelve un conflicto (en Firebase no hay conflictos de versión como en Supabase, se sobrescribe). */
+/** Resuelve un conflicto sobrescribiendo con la versión elegida por el usuario. */
 export async function resolveConflict(rowId: string, merged: Record<string, unknown>) {
   const c = await localDb.conflicts.get(rowId);
   if (!c) return;
   await localDb.outbox.where('rowId').equals(rowId).delete();
   await localDb.outbox.add({
-    table: c.table, kind: 'update', rowId, baseVersion: 0,
-    patch: merged, status: 'pending', createdAt: Date.now(),
+    table: c.table,
+    kind: 'update',
+    rowId,
+    baseVersion: 0,
+    patch: merged,
+    status: 'pending',
+    createdAt: Date.now(),
   });
   await localDb.conflicts.update(rowId, { status: 'resolved', resolution: merged });
 }

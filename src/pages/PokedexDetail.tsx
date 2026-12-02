@@ -1,79 +1,111 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/local';
-import { loadNames } from '../catalog/names';
+import { loadNames, type NameTables } from '../catalog/names';
 import { DISPLAY_LANG } from '../config';
 import { spriteCandidates } from '../catalog/sprites';
+import { useSprite } from '../ui/useSprite';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
+import { TypeBadge } from '../ui/TypeBadge';
+import { EmptyState } from '../ui/EmptyState';
+
+function FormSprite({ pokeapiId, alt }: { pokeapiId: number; alt: string }) {
+  const candidates = useMemo(() => spriteCandidates({ pokeapiId, set: 'home', shiny: false }), [pokeapiId]);
+  const { url } = useSprite(candidates);
+  return url ? (
+    <img src={url} alt={alt} style={{ width: 108, height: 108, objectFit: 'contain' }} />
+  ) : (
+    <div className="dex-card__sprite" style={{ width: 108, height: 108 }}>
+      <span className="muted small">#{pokeapiId}</span>
+    </div>
+  );
+}
 
 export function PokedexDetail() {
-  const { id } = useParams<{ id: string }>();
-  const [species, setSpecies] = useState<any>(null);
-  const [forms, setForms] = useState<any[]>([]);
-  const [names, setNames] = useState<any>(null);
+  const { id = '' } = useParams<{ id: string }>();
+  const speciesId = Number(id);
+  const [names, setNames] = useState<NameTables | null>(null);
 
   useEffect(() => {
-    if (!id) return;
-    db.species.get(Number(id)).then(setSpecies);
-    db.form.where('species_id').equals(Number(id)).toArray().then(setForms);
     loadNames(DISPLAY_LANG).then(setNames);
-  }, [id]);
+  }, []);
 
-  if (!species) return <section className="page"><p className="muted">Cargando especie…</p></section>;
+  const data = useLiveQuery(async () => {
+    if (!Number.isFinite(speciesId) || speciesId <= 0) return { species: null, forms: [] };
+    const [species, forms] = await Promise.all([
+      db.species.get(speciesId),
+      db.form.where('species_id').equals(speciesId).toArray(),
+    ]);
+    return { species: species ?? null, forms };
+  }, [speciesId]);
 
-  const typeNames: Record<string, string> = {
-    normal: 'Normal', fire: 'Fuego', water: 'Agua', electric: 'Eléctrico', grass: 'Planta',
-    ice: 'Hielo', fighting: 'Lucha', poison: 'Veneno', ground: 'Tierra', flying: 'Volador',
-    psychic: 'Psíquico', bug: 'Bicho', rock: 'Roca', ghost: 'Fantasma', dragon: 'Dragón',
-    dark: 'Siniestro', steel: 'Acero', fairy: 'Hada',
-  };
+  if (data === undefined) {
+    return (
+      <section className="page">
+        <p className="muted">Cargando especie…</p>
+      </section>
+    );
+  }
+
+  const fallbackName = names?.species[speciesId] ?? null;
+  const species = data.species ?? (fallbackName ? { id: speciesId, name: fallbackName, generation: 0 } : null);
+  const forms = data.forms;
+
+  if (!species) {
+    return (
+      <section className="page">
+        <EmptyState
+          title="Especie no encontrada"
+          action={<Link to="/pokedex" className="btn btn--primary">Volver al Pokédex</Link>}
+        />
+      </section>
+    );
+  }
+
+  const displayName = names?.species[species.id] ?? species.name;
 
   return (
     <section className="page">
+      <Breadcrumbs items={[{ label: 'Pokédex', to: '/pokedex' }, { label: `#${species.id} ${displayName}` }]} />
+
       <div className="page__head">
-        <h1>
-          #{species.id} {names?.species?.[species.id] ?? species.name}
-        </h1>
-        <Link to="/pokedex" className="btn btn--ghost">Volver al Pokédex</Link>
+        <div className="page__title-group">
+          <h1>#{String(species.id).padStart(4, '0')} {displayName}</h1>
+          <p className="page__lead">
+            {species.generation ? `Generación ${species.generation} · ` : ''}
+            {forms.length} {forms.length === 1 ? 'forma registrada' : 'formas registradas'}
+          </p>
+        </div>
+        <Link to="/pokedex" className="btn btn--secondary">Volver al Pokédex</Link>
       </div>
 
-      <p className="muted small">Generación {species.generation}</p>
-
-      <h2 style={{ marginTop: 20 }}>Formas ({forms.length})</h2>
-      <div className="cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 20 }}>
-        {forms.length === 0 ? (
-          <p className="muted">Sin formas registradas.</p>
-        ) : (
-          forms.map((f: any) => {
-            const candidates = spriteCandidates({
-              pokeapiId: f.pokeapi_id ?? 0,
-              set: 'home',
-              shiny: false,
-            });
-            const spriteUrl = candidates.length > 0 ? candidates[0] : null;
-            const types = [f.type1, f.type2].filter(Boolean);
+      {forms.length === 0 ? (
+        <div className="panel" style={{ justifyItems: 'center', textAlign: 'center' }}>
+          <FormSprite pokeapiId={species.id} alt={displayName} />
+          <p className="muted small">
+            Aún no hay formas detalladas descargadas en el catálogo local; mostrando sprite base.
+          </p>
+        </div>
+      ) : (
+        <div className="pokedex-grid">
+          {forms.map((f) => {
+            const types = [f.type1, f.type2].filter((t): t is string => Boolean(t));
             return (
-              <div key={f.id} className="item item--col" style={{ padding: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                {spriteUrl ? (
-                  <img src={spriteUrl} alt={f.name} style={{ width: 96, height: 96, imageRendering: 'pixelated', marginBottom: 10 }} />
-                ) : (
-                  <div style={{ width: 96, height: 96, background: 'var(--line)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '.7rem', color: 'var(--soft)', marginBottom: 10 }}>
-                    ?
-                  </div>
-                )}
-                <h3 style={{ margin: '4px 0 2px', fontSize: '1rem' }}>{f.form_key === 'base' ? 'Base' : f.name}</h3>
-                <p className="muted small" style={{ margin: 0 }}>
-                  {types.map((t) => typeNames[t] ?? t).join(' / ') || '—'}
-                </p>
-                {f.pokeapi_id && (
-                  <p className="muted small" style={{ margin: '4px 0 0' }}>
-                    PokéAPI #{f.pokeapi_id}
-                  </p>
-                )}
+              <div key={f.id} className="dex-card" style={{ alignItems: 'center', textAlign: 'center' }}>
+                <FormSprite pokeapiId={f.pokeapi_id ?? species.id} alt={f.name} />
+                <div>
+                  <h3>{f.form_key === 'base' ? 'Forma base' : f.name}</h3>
+                  {f.pokeapi_id && <p className="muted small">PokéAPI #{f.pokeapi_id}</p>}
+                </div>
+                <div className="dex-card__types" style={{ justifyContent: 'center' }}>
+                  {types.map((t) => <TypeBadge key={t} type={t} />)}
+                </div>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </section>
   );
 }

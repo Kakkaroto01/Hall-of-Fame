@@ -1,35 +1,53 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
-import { db, saveRow } from '../db/local';
-import { SyncChip } from '../layout/Shell';
+import { db, saveRow, softDelete } from '../db/local';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
+import { EmptyState } from '../ui/EmptyState';
+import { PlusIcon, ShieldIcon, TrashIcon } from '../ui/Icons';
+
+const WINNER_LABEL: Record<string, string> = {
+  self: 'Ganaste tú',
+  rival: 'Ganó el rival',
+  draw: 'Empate',
+};
 
 export function LockePvp() {
-  const { id: lockeId } = useParams<{ id: string }>();
+  const { id: lockeId = '' } = useParams<{ id: string }>();
   const { session } = useAuth();
   const me = session?.uid ?? null;
-  const navigate = useNavigate();
-  const [matches, setMatches] = useState<any[]>([]);
-  [matches, setMatches];
   const [newPosition, setNewPosition] = useState<number>(1);
   const [newWinner, setNewWinner] = useState<'self' | 'rival' | 'draw'>('self');
   const [newNote, setNewNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!lockeId) return;
-    db.pvp_match.filter((m: any) => m.locke_id === lockeId && m.deleted_at === null).toArray().then(setMatches);
+  const data = useLiveQuery(async () => {
+    const [locke, matches] = await Promise.all([
+      db.locke.get(lockeId),
+      db.pvp_match.filter((m) => m.locke_id === lockeId && !m.deleted_at).toArray(),
+    ]);
+    return {
+      locke: locke ?? null,
+      matches: [...matches].sort((a, b) => Number(a.position ?? 0) - Number(b.position ?? 0)),
+    };
   }, [lockeId]);
+
+  const locke = data?.locke ?? null;
+  const matches = data?.matches ?? [];
 
   const addMatch = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!lockeId || !me) return;
+    if (!lockeId) return;
+    if (matches.some((m) => Number(m.position) === newPosition)) {
+      setError(`Ya existe un combate en la posición #${newPosition}.`);
+      return;
+    }
     setSaving(true);
     try {
-      const id = crypto.randomUUID();
-      await saveRow('pvp_match', id, {
+      await saveRow('pvp_match', crypto.randomUUID(), {
         locke_id: lockeId,
         owner_id: me,
         position: newPosition,
@@ -37,89 +55,116 @@ export function LockePvp() {
         note: newNote.trim() || null,
         version: 1,
       });
-      setNewPosition(1);
+      setNewPosition((p) => Math.min(10, p + 1));
       setNewWinner('self');
       setNewNote('');
-      const updated = await db.pvp_match.filter((m: any) => m.locke_id === lockeId && m.deleted_at === null).toArray();
-      setMatches(updated.sort((a: any, b: any) => a.position - b.position));
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (err: unknown) {
+      setError(String((err as { message?: string })?.message ?? err));
     } finally {
       setSaving(false);
     }
   };
 
-  const delMatch = async (id: string) => {
+  const delMatch = async (matchId: string) => {
     if (!confirm('¿Eliminar este combate?')) return;
-    await saveRow('pvp_match', id, { deleted_at: new Date().toISOString() });
-    const updated = await db.pvp_match.filter((m: any) => m.locke_id === lockeId && m.deleted_at === null).toArray();
-    setMatches(updated.sort((a: any, b: any) => a.position - b.position));
-  };
-
-  if (!lockeId) return <section className="page"><p className="muted">Cargando combates…</p></section>;
-
-  const WINNER_LABEL: Record<string, string> = {
-    self: 'Ganaste tú',
-    rival: 'Ganó el rival',
-    draw: 'Empate',
+    await softDelete('pvp_match', matchId);
   };
 
   return (
     <section className="page">
+      <Breadcrumbs
+        items={[
+          { label: 'Mis lockes', to: '/lockes' },
+          { label: String(locke?.title ?? 'Locke'), to: `/lockes/${lockeId}` },
+          { label: 'Combates PvP' },
+        ]}
+      />
+
       <div className="page__head">
-        <h1>Combates PvP</h1>
-        <nav>
-          <Link to={`/lockes/${lockeId}`} className="btn btn--ghost">Volver al locke</Link>
-        </nav>
+        <div className="page__title-group">
+          <h1>Combates PvP</h1>
+          <p className="page__lead">Registra los combates de tu locke frente a tu rival (uno por posición).</p>
+        </div>
+        <Link to={`/lockes/${lockeId}`} className="btn btn--secondary">Volver al locke</Link>
       </div>
 
-      <p className="muted">
-        Registra los combates de tu locke PvP contra tu rival. Máximo uno por posición.
-      </p>
-
-      <form onSubmit={addMatch} className="form" style={{ maxWidth: '620px', marginBottom: 24 }}>
+      <form onSubmit={addMatch} className="panel form">
         <h2>Agregar combate</h2>
-        <label>
-          Posición
-          <input type="number" min={1} max={10} required value={newPosition} onChange={(e) => setNewPosition(Number(e.target.value))} />
-        </label>
-        <label>
-          Ganador
-          <select value={newWinner} onChange={(e) => setNewWinner(e.target.value as any)}>
-            <option value="self">Ganaste tú</option>
-            <option value="rival">Ganó el rival</option>
-            <option value="draw">Empate</option>
-          </select>
-        </label>
+        <div className="form-grid">
+          <label>
+            Posición
+            <input
+              type="number"
+              min={1}
+              max={10}
+              required
+              value={newPosition}
+              onChange={(e) => setNewPosition(Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Ganador
+            <select value={newWinner} onChange={(e) => setNewWinner(e.target.value as 'self' | 'rival' | 'draw')}>
+              <option value="self">Ganaste tú</option>
+              <option value="rival">Ganó el rival</option>
+              <option value="draw">Empate</option>
+            </select>
+          </label>
+        </div>
         <label>
           Nota (opcional)
-          <input type="text" placeholder="Detalles del combate…" value={newNote} onChange={(e) => setNewNote(e.target.value)} />
+          <input
+            type="text"
+            placeholder="Detalles del combate…"
+            value={newNote}
+            onChange={(e) => setNewNote(e.target.value)}
+          />
         </label>
         {error && <p role="alert" className="msg msg--error">{error}</p>}
-        <button className="btn btn--primary" type="submit" disabled={saving}>
-          {saving ? 'Guardando…' : 'Registrar combate'}
-        </button>
+        <div>
+          <button className="btn btn--primary" type="submit" disabled={saving}>
+            <PlusIcon size={15} />
+            <span>{saving ? 'Guardando…' : 'Registrar combate'}</span>
+          </button>
+        </div>
       </form>
 
-      <h2>Combates registrados</h2>
+      <div className="section-head">
+        <h2>Combates registrados ({matches.length})</h2>
+      </div>
       {matches.length === 0 ? (
-        <p className="muted">Aún no hay combates registrados en este locke.</p>
+        <EmptyState
+          icon={<ShieldIcon size={24} />}
+          title="Sin combates registrados"
+          description="Usa el formulario superior para anotar los duelos de tu serie PvP."
+        />
       ) : (
-        <div style={{ display: 'grid', gap: 10 }}>
-          {matches.sort((a: any, b: any) => a.position - b.position).map((m: any) => (
-            <div key={m.id} style={{ border: '1px solid var(--line)', borderRadius: '10px', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: '700' }}>Combate #{m.position}</p>
-                <p className="muted small" style={{ margin: '2px 0' }}>{WINNER_LABEL[m.winner] ?? m.winner}</p>
-                {m.note && <p className="muted small" style={{ margin: '2px 0 0' }}>{m.note}</p>}
+        <ul className="list">
+          {matches.map((m) => (
+            <li key={m.id} className="item">
+              <div className="item__main">
+                <div className="actions">
+                  <h3>Combate #{String(m.position)}</h3>
+                  <span
+                    className="pill"
+                    data-status={m.winner === 'self' ? 'won' : m.winner === 'rival' ? 'lost' : 'abandoned'}
+                  >
+                    {WINNER_LABEL[String(m.winner)] ?? String(m.winner)}
+                  </span>
+                </div>
+                {Boolean(m.note) && <p className="muted small">{String(m.note)}</p>}
               </div>
-              <div className="actions" style={{ gap: 6 }}>
-                <Link to={`/lockes/${lockeId}/pvp/${m.id}/editar`} className="btn btn--ghost" style={{ padding: '4px 10px', fontSize: '.85rem' }}>Editar</Link>
-                <button className="btn btn--ghost" onClick={() => delMatch(m.id)} style={{ padding: '4px 10px', fontSize: '.85rem', color: 'var(--bad)' }}>Eliminar</button>
-              </div>
-            </div>
+              <button
+                type="button"
+                className="btn btn--danger btn--sm"
+                aria-label={`Eliminar combate ${String(m.position)}`}
+                onClick={() => void delMatch(m.id)}
+              >
+                <TrashIcon size={14} />
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </section>
   );

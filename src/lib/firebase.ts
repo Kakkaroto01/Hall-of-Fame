@@ -1,4 +1,4 @@
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   type Auth,
@@ -9,35 +9,32 @@ import {
   type User,
 } from 'firebase/auth';
 import {
-  getFirestore,
-  type Firestore,
-  doc,
-  setDoc,
-  getDoc,
-  collection,
-  query,
-  where,
-  onSnapshot,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  getDocs,
-  type DocumentData,
-} from 'firebase/firestore';
+  getDatabase,
+  ref as rtdbRef,
+  get as rtdbGet,
+  set as rtdbSet,
+  update as rtdbUpdate,
+  remove as rtdbRemove,
+  onValue as rtdbOnValue,
+  type Database,
+  type DataSnapshot,
+  type Unsubscribe,
+} from 'firebase/database';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY ?? '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? 'pokelocke-orion.firebaseapp.com',
+  databaseURL:
+    import.meta.env.VITE_FIREBASE_DATABASE_URL ??
+    'https://pokelocke-orion-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID ?? 'pokelocke-orion',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '',
   appId: import.meta.env.VITE_FIREBASE_APP_ID ?? '',
 };
 
 let app: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
-let dbInstance: Firestore | null = null;
+let rtdbInstance: Database | null = null;
 
 export function getFirebaseApp(): FirebaseApp {
   if (!app) {
@@ -53,11 +50,37 @@ export function getFirebaseAuth(): Auth {
   return authInstance;
 }
 
-export function getFirebaseDb(): Firestore {
-  if (!dbInstance) {
-    dbInstance = getFirestore(getFirebaseApp());
+export function getFirebaseRtdb(): Database {
+  if (!rtdbInstance) {
+    rtdbInstance = getDatabase(getFirebaseApp());
   }
-  return dbInstance;
+  return rtdbInstance;
+}
+
+/**
+ * En pokelocke-orion los jugadores inician sesión con su usuario (`usuario@pokelocke.com`)
+ * o con un correo completo. Si no incluye `@`, añade `@pokelocke.com`.
+ */
+export function normalizePokeLockeEmail(input: string): string {
+  const clean = input.trim();
+  if (!clean) return '';
+  if (clean.includes('@')) return clean;
+  return `${clean.toLowerCase()}@pokelocke.com`;
+}
+
+/** Elimina propiedades `undefined` de forma recursiva (RTDB rechaza `undefined`). */
+export function cleanForRtdb<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((v) => (v === undefined ? null : cleanForRtdb(v))) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) out[k] = cleanForRtdb(v);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 export type FirebaseUser = User;
@@ -67,17 +90,13 @@ export {
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
-  doc,
-  setDoc,
-  getDoc,
-  collection,
-  query,
-  where,
-  onSnapshot,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  getDocs,
-  type DocumentData,
+  rtdbRef,
+  rtdbGet,
+  rtdbSet,
+  rtdbUpdate,
+  rtdbRemove,
+  rtdbOnValue,
+  type Database,
+  type DataSnapshot,
+  type Unsubscribe,
 };

@@ -1,8 +1,24 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
 import { db } from '../db/local';
-import { SyncChip } from '../layout/Shell';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
+import { CheckIcon, DownloadIcon } from '../ui/Icons';
+
+const EXPORT_TABLES = [
+  { key: 'locke', label: 'Lockes' },
+  { key: 'pokemon_entry', label: 'Fichas de Pokémon' },
+  { key: 'award', label: 'Reconocimientos' },
+  { key: 'category', label: 'Categorías' },
+  { key: 'pvp_match', label: 'Combates PvP' },
+  { key: 'file_asset', label: 'Archivos de partida' },
+  { key: 'evidence', label: 'Evidencias' },
+  { key: 'league_team_member', label: 'Equipos de la Liga' },
+  { key: 'friendship', label: 'Amistades' },
+  { key: 'profile_cache', label: 'Perfiles cacheados' },
+  { key: 'entry_version', label: 'Historial de versiones' },
+] as const;
 
 export function Export() {
   const { session } = useAuth();
@@ -11,19 +27,23 @@ export function Export() {
   const [exported, setExported] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const counts = useLiveQuery(async () => {
+    const [lockes, entries, awards] = await Promise.all([
+      db.locke.filter((r) => !r.deleted_at).count(),
+      db.pokemon_entry.filter((r) => !r.deleted_at).count(),
+      db.award.filter((r) => !r.deleted_at).count(),
+    ]);
+    return { lockes, entries, awards };
+  }, []);
+
   const exportData = async () => {
     setError(null);
     setExporting(true);
     try {
-      const tables = [
-        'locke', 'pokemon_entry', 'award', 'pvp_match', 'category',
-        'file_asset', 'evidence', 'league_team_member', 'friendship',
-        'profile_cache', 'entry_version',
-      ];
-      const data: Record<string, any[]> = {};
-      for (const table of tables) {
-        const rows = await db.table(table).toArray();
-        data[table] = rows.filter((r: any) => r.deleted_at === null);
+      const data: Record<string, unknown[]> = {};
+      for (const { key } of EXPORT_TABLES) {
+        const rows = await db.table(key).toArray();
+        data[key] = rows.filter((r: { deleted_at?: unknown }) => !r.deleted_at);
       }
       const exportObj = {
         exported_at: new Date().toISOString(),
@@ -40,54 +60,72 @@ export function Export() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setExported(true);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (err: unknown) {
+      setError(String((err as { message?: string })?.message ?? err));
     } finally {
       setExporting(false);
     }
   };
 
   return (
-    <section className="page">
+    <section className="page page--narrow">
+      <Breadcrumbs items={[{ label: 'Perfil', to: '/perfil' }, { label: 'Exportar datos' }]} />
+
       <div className="page__head">
-        <h1>Exportar Hall of Fame</h1>
-        <Link to="/perfil" className="btn btn--ghost">Volver al perfil</Link>
+        <div className="page__title-group">
+          <h1>Exportar Hall of Fame</h1>
+          <p className="page__lead">
+            Descarga una copia completa de tu base local en formato JSON para conservar un respaldo propio.
+          </p>
+        </div>
+        <Link to="/perfil" className="btn btn--secondary">Volver al perfil</Link>
       </div>
 
-      <div style={{ maxWidth: '620px' }}>
-        <p className="muted">
-          Descarga una copia completa de todos tus datos en formato JSON. Incluye lockes, fichas,
-          reconocimientos, combates, archivos, amistades e historial.
-        </p>
+      {counts && (
+        <ul className="kpi-grid">
+          <li className="kpi">
+            <span className="kpi__label">Lockes</span>
+            <strong className="kpi__value">{counts.lockes}</strong>
+          </li>
+          <li className="kpi">
+            <span className="kpi__label">Pokémon</span>
+            <strong className="kpi__value">{counts.entries}</strong>
+          </li>
+          <li className="kpi">
+            <span className="kpi__label">Reconocimientos</span>
+            <strong className="kpi__value">{counts.awards}</strong>
+          </li>
+        </ul>
+      )}
+
+      <div className="panel">
+        <h2>¿Qué incluye la exportación?</h2>
+        <ul className="muted small" style={{ margin: 0, paddingLeft: 20 }}>
+          {EXPORT_TABLES.map((t) => (
+            <li key={t.key}>{t.label}</li>
+          ))}
+        </ul>
 
         {error && <p role="alert" className="msg msg--error">{error}</p>}
 
         {exported ? (
           <div className="msg msg--ok" role="status">
-            ¡Exportación descargada correctamente!
+            <CheckIcon size={16} style={{ marginRight: 6 }} />
+            Exportación descargada correctamente.
           </div>
         ) : (
-          <button
-            className="btn btn--primary"
-            onClick={exportData}
-            disabled={exporting}
-            style={{ width: '100%' }}
-          >
-            {exporting ? 'Exportando…' : 'Descargar copia de seguridad'}
-          </button>
+          <div>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => void exportData()}
+              disabled={exporting}
+            >
+              <DownloadIcon size={16} />
+              <span>{exporting ? 'Exportando…' : 'Descargar copia de seguridad JSON'}</span>
+            </button>
+          </div>
         )}
-
-        <div style={{ marginTop: 24, padding: '16px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '12px' }}>
-          <h3 style={{ margin: '0 0 10px', fontSize: '1rem' }}>¿Qué se incluye?</h3>
-          <ul className="muted small" style={{ margin: 0, paddingLeft: 20 }}>
-            <li>Lockes y sus resultados</li>
-            <li>Fichas de Pokémon (estadísticas, movimientos, reconocimientos)</li>
-            <li>Reconocimientos y categorías</li>
-            <li>Combates PvP</li>
-            <li>Archivos de partida y evidencias</li>
-            <li>Amistades y perfiles cacheados</li>
-          </ul>
-        </div>
       </div>
     </section>
   );

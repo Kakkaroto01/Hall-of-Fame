@@ -1,44 +1,72 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
-import { db, saveRow } from '../db/local';
+import { db, saveRow, type GameVersionRow } from '../db/local';
 import { loadCarouselGames } from '../catalog/remote';
-import { GameCarousel } from '../ui/GameCarousel';
-import { SyncChip } from '../layout/Shell';
+import { GameCarousel, type CarouselGame } from '../ui/GameCarousel';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
 
 export function NewLocke() {
   const { session } = useAuth();
   const me = session?.uid ?? null;
   const navigate = useNavigate();
-  const [games, setGames] = useState<any[]>([]);
+
+  const [games, setGames] = useState<CarouselGame[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [versions, setVersions] = useState<GameVersionRow[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [startedOn, setStartedOn] = useState('');
+  const [startedOn, setStartedOn] = useState(() => new Date().toISOString().slice(0, 10));
   const [visibility, setVisibility] = useState<'private' | 'friends' | 'community'>('private');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    loadCarouselGames().then(setGames);
+    loadCarouselGames().then((loaded) => {
+      setGames(loaded);
+      if (loaded.length > 0) {
+        setSelectedGameId((cur) => cur ?? loaded[0].id);
+      }
+    });
   }, []);
 
-  const currentGame = games.find((g: any) => g.id === selectedGameId);
-  const [versions, setVersions] = useState<any[]>([]);
+  const currentGame = games.find((g) => g.id === selectedGameId);
 
   useEffect(() => {
-    if (selectedGameId) {
-      db.game_version.where('game_id').equals(selectedGameId).toArray().then(setVersions);
-    } else {
+    let alive = true;
+    if (!selectedGameId) {
       setVersions([]);
+      setSelectedVersionId(null);
+      return;
     }
+    db.game_version
+      .where('game_id')
+      .equals(selectedGameId)
+      .toArray()
+      .then((list) => {
+        if (!alive) return;
+        const sorted = [...list].sort((a, b) => a.sort_order - b.sort_order);
+        setVersions(sorted);
+        setSelectedVersionId((cur) =>
+          cur && sorted.some((v) => v.id === cur) ? cur : sorted[0]?.id ?? null,
+        );
+      });
+    return () => {
+      alive = false;
+    };
   }, [selectedGameId]);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!title.trim()) { setError('Ponle un título a la aventura.'); return; }
-    if (!selectedVersionId) { setError('Elige una versión de juego.'); return; }
+    if (!title.trim()) {
+      setError('Ponle un título a la aventura.');
+      return;
+    }
+    if (!selectedVersionId) {
+      setError('Elige una versión de juego.');
+      return;
+    }
     setSaving(true);
     try {
       const id = crypto.randomUUID();
@@ -59,8 +87,8 @@ export function NewLocke() {
         version: 1,
       });
       navigate(`/lockes/${id}`);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (err: unknown) {
+      setError(String((err as { message?: string })?.message ?? err));
     } finally {
       setSaving(false);
     }
@@ -68,56 +96,88 @@ export function NewLocke() {
 
   return (
     <section className="page">
+      <Breadcrumbs items={[{ label: 'Mis lockes', to: '/lockes' }, { label: 'Nuevo locke' }]} />
       <div className="page__head">
-        <h1>Nuevo locke</h1>
+        <div className="page__title-group">
+          <h1>Nuevo locke</h1>
+          <p className="page__lead">Elige el juego de tu aventura y configura cómo quieres compartirla.</p>
+        </div>
         <Link to="/lockes" className="btn btn--ghost">Cancelar</Link>
       </div>
-      <form onSubmit={create} className="form" style={{ maxWidth: '620px' }}>
-        <label>
-          Título de la aventura
-          <input required value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        {error && <p role="alert" className="msg msg--error">{error}</p>}
-        <GameCarousel
-          games={games}
-          selectedId={selectedGameId ?? undefined}
-          onSelect={(g: any) => setSelectedGameId(g.id)}
-          onOpen={(g: any) => setSelectedGameId(g.id)}
-        />
-        {currentGame && versions.length > 0 && (
-          <>
-            <label>Versión
-              <select
-                required
-                value={selectedVersionId ?? ''}
-                onChange={(e) => setSelectedVersionId(e.target.value || null)}
-              >
-                {versions.map((v: any) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+
+      <form onSubmit={create} className="stack" style={{ maxWidth: 760 }}>
+        <div className="panel">
+          <h2>1. Elige el juego</h2>
+          <GameCarousel
+            games={games}
+            selectedId={selectedGameId ?? undefined}
+            onSelect={(g) => setSelectedGameId(g.id)}
+            onOpen={(g) => setSelectedGameId(g.id)}
+            openLabel={(name) => `Seleccionar ${name}`}
+          />
+        </div>
+
+        <div className="panel">
+          <h2>2. Detalles de la aventura</h2>
+          <label>
+            Título de la aventura
+            <input
+              required
+              placeholder="Ej. Esmeralda Randomlocke con amigos"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+
+          <div className="form-grid">
+            {currentGame && versions.length > 0 && (
+              <label>
+                Edición / versión
+                <select
+                  required
+                  value={selectedVersionId ?? ''}
+                  onChange={(e) => setSelectedVersionId(e.target.value || null)}
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>{v.label}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               Fecha de inicio
-              <input type="date" required value={startedOn} onChange={(e) => setStartedOn(e.target.value)} />
+              <input
+                type="date"
+                required
+                value={startedOn}
+                onChange={(e) => setStartedOn(e.target.value)}
+              />
             </label>
-          </>
-        )}
-        {!currentGame && <p className="muted">Elige un juego del carrusel.</p>}
-        {currentGame && versions.length === 0 && <p className="muted">Este juego no tiene versiones cargadas.</p>}
-        <label>
-          Quién puede verlo
-          <select value={visibility} onChange={(e) => setVisibility(e.target.value as any)}>
-            <option value="private">Privado (solo tú)</option>
-            <option value="friends">Amigos</option>
-            <option value="community">Comunidad (rankings)</option>
-          </select>
-        </label>
-        <button className="btn btn--primary" type="submit" disabled={saving || !selectedVersionId}>
-          {saving ? 'Creando…' : 'Crear locke'}
-        </button>
+            <label>
+              Quién puede verlo
+              <select value={visibility} onChange={(e) => setVisibility(e.target.value as 'private' | 'friends' | 'community')}>
+                <option value="private">Privado (solo tú)</option>
+                <option value="friends">Amigos</option>
+                <option value="community">Comunidad (rankings)</option>
+              </select>
+            </label>
+          </div>
+
+          {!currentGame && games.length > 0 && (
+            <p className="muted small">Selecciona un juego en el carrusel superior.</p>
+          )}
+          {currentGame && versions.length === 0 && (
+            <p className="muted small">Este juego aún no tiene versiones cargadas en el catálogo local.</p>
+          )}
+          {error && <p role="alert" className="msg msg--error">{error}</p>}
+
+          <div className="actions">
+            <button className="btn btn--primary" type="submit" disabled={saving || !selectedVersionId}>
+              {saving ? 'Creando…' : 'Crear locke'}
+            </button>
+            <Link to="/lockes" className="btn btn--ghost">Cancelar</Link>
+          </div>
+        </div>
       </form>
     </section>
   );

@@ -40,8 +40,9 @@ export interface SpriteQuery {
 
 /** URLs a probar en orden; la interfaz usa la primera que cargue (onError → siguiente). */
 export function spriteCandidates(q: SpriteQuery): string[] {
-  const base = q.base ?? DEFAULT_SPRITE_BASE;
   const id = q.pokeapiId;
+  if (!id || id <= 0) return [];
+  const base = q.base ?? DEFAULT_SPRITE_BASE;
   const shiny = q.shiny ? 'shiny/' : '';
   const urls: string[] = [];
 
@@ -58,7 +59,7 @@ export function spriteCandidates(q: SpriteQuery): string[] {
 
 /** Sprite animado (Gen V): solo existe hasta la especie 649; si no hay, se usa el estático. */
 export function animatedUrl(q: Pick<SpriteQuery, 'pokeapiId' | 'shiny' | 'base'>): string | null {
-  if (q.pokeapiId > 649) return null;
+  if (!q.pokeapiId || q.pokeapiId <= 0 || q.pokeapiId > 649) return null;
   const base = q.base ?? DEFAULT_SPRITE_BASE;
   return `${base}/versions/generation-v/black-white/animated/${q.shiny ? 'shiny/' : ''}${q.pokeapiId}.gif`;
 }

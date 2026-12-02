@@ -1,110 +1,98 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
 import { db, saveRow } from '../db/local';
-import { loadNames } from '../catalog/names';
-import { DISPLAY_LANG } from '../config';
+import { useCatalogMaps } from '../domain/useCatalogMaps';
+import { emptyValues, valuesToPatch, type EntryValues } from '../domain/entryValues';
 import { EntryForm } from '../ui/EntryForm';
 import { SpeciesPicker } from '../ui/SpeciesPicker';
-import { SyncChip } from '../layout/Shell';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
+import { TypeBadge } from '../ui/TypeBadge';
 
 export function NewEntry() {
-  const { id: lockeId } = useParams<{ id: string }>();
+  const { id: lockeId = '' } = useParams<{ id: string }>();
   const { session } = useAuth();
   const me = session?.uid ?? null;
   const navigate = useNavigate();
-  const [names, setNames] = useState<any>(null);
-  const [forms, setForms] = useState<any[]>([]);
+  const { names, forms, formsById, gameLabelOf } = useCatalogMaps();
+
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
-  const [features, setFeatures] = useState<Record<string, unknown>>({});
-  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const [locke, setLocke] = useState<any>(null);
-  const [gameVersion, setGameVersion] = useState<any>(null);
+  const locke = useLiveQuery(() => db.locke.get(lockeId), [lockeId]);
+  const currentForm = selectedFormId ? formsById.get(selectedFormId) : undefined;
+  const meta = gameLabelOf(locke?.game_version_id as string | undefined);
 
-  useEffect(() => {
-    loadNames(DISPLAY_LANG).then(setNames);
-    db.form.toArray().then(setForms);
-    if (lockeId) {
-      db.locke.get(lockeId).then(setLocke);
+  const save = async (v: EntryValues) => {
+    setError(null);
+    if (!lockeId || !selectedFormId) {
+      setError('Selecciona una especie válida de la lista antes de guardar.');
+      return;
     }
-  }, [lockeId]);
-
-  useEffect(() => {
-    if (locke?.game_version_id) {
-      db.game_version.get(locke.game_version_id).then((gv: any) => {
-        setGameVersion(gv);
-        setFeatures(gv?.features ?? {});
-      });
-    }
-  }, [locke]);
-
-  useEffect(() => {
-    setFeatures(gameVersion?.features ?? {});
-  }, [gameVersion]);
-
-  const currentForm = forms.find((f: any) => f.id === selectedFormId);
-
-  const save = async (v: any) => {
-    if (!lockeId || !selectedFormId) return;
-    setSaving(true);
-    try {
-      const id = crypto.randomUUID();
-      await saveRow('pokemon_entry', id, {
-        locke_id: lockeId,
-        owner_id: me,
-        form_id: selectedFormId,
-        nickname: v.nickname || null,
-        level: v.level ? Number(v.level) : null,
-        gender: v.gender || null,
-        nature: v.nature || null,
-        ability: v.ability || null,
-        moves: v.moves.filter(Boolean),
-        held_item: v.item || null,
-        is_shiny: v.shiny,
-        stats: v.blocks.stats,
-        ivs: v.blocks.ivs,
-        evs: v.blocks.evs,
-        tera_type: v.tera || null,
-        visibility: v.visibility,
-        source: 'manual',
-        version: 1,
-      });
-      navigate(`/lockes/${lockeId}`);
-    } catch {
-      // El motor de sincronización muestra el banner de rechazo si el servidor lo deniega.
-    } finally {
-      setSaving(false);
-    }
+    const id = crypto.randomUUID();
+    await saveRow('pokemon_entry', id, {
+      locke_id: lockeId,
+      owner_id: me,
+      form_id: selectedFormId,
+      ...valuesToPatch(v),
+      status: 'alive',
+      source: 'manual',
+      version: 1,
+    });
+    navigate(`/lockes/${lockeId}`);
   };
+
+  if (locke === undefined) {
+    return (
+      <section className="page">
+        <p className="muted">Cargando locke…</p>
+      </section>
+    );
+  }
 
   return (
     <section className="page">
+      <Breadcrumbs
+        items={[
+          { label: 'Mis lockes', to: '/lockes' },
+          { label: String(locke?.title ?? 'Locke'), to: `/lockes/${lockeId}` },
+          { label: 'Nuevo Pokémon' },
+        ]}
+      />
+
       <div className="page__head">
-        <h1>Nuevo Pokémon</h1>
-        <button onClick={() => navigate(`/lockes/${lockeId}`)} className="btn btn--ghost">Cancelar</button>
+        <div className="page__title-group">
+          <h1>Nuevo Pokémon</h1>
+          <p className="page__lead">Registra un ejemplar nuevo para este locke.</p>
+        </div>
+        <Link to={`/lockes/${lockeId}`} className="btn btn--ghost">Cancelar</Link>
       </div>
-      {!locke && <p className="muted">Cargando locke…</p>}
-      {locke && (
-        <form className="form" style={{ maxWidth: '620px' }} onSubmit={(e) => e.preventDefault()}>
-          <label>
-            Especie y forma
-            <SpeciesPicker names={names} forms={forms} label="Especie" onChange={setSelectedFormId} />
-          </label>
+
+      <div className="panel">
+        {forms.length === 0 && (
+          <p className="msg small">
+            El catálogo de formas aún no está cargado en local; si no aparecen sugerencias, sincroniza primero tu catálogo.
+          </p>
+        )}
+        {error && <p role="alert" className="msg msg--error">{error}</p>}
+        <EntryForm
+          initial={emptyValues()}
+          names={names}
+          features={meta.features ?? {}}
+          submitLabel="Guardar ficha"
+          onSubmit={save}
+        >
+          <SpeciesPicker names={names} forms={forms} label="Especie" onChange={setSelectedFormId} />
           {currentForm && (
-            <p className="muted small">
-              {currentForm.name} · {currentForm.type1}{currentForm.type2 ? ` / ${currentForm.type2}` : ''}
-            </p>
+            <div className="actions">
+              <span className="muted small">{currentForm.name}</span>
+              <TypeBadge type={currentForm.type1} />
+              {currentForm.type2 && <TypeBadge type={currentForm.type2} />}
+            </div>
           )}
-          <EntryForm
-            initial={{ nickname: '', level: '', gender: '', nature: '', ability: '', moves: ['', '', '', ''], item: '', tera: '', shiny: false, visibility: 'private', blocks: { stats: { hp: '', atk: '', def: '', spa: '', spd: '', spe: '' }, ivs: { hp: '', atk: '', def: '', spa: '', spd: '', spe: '' }, evs: { hp: '', atk: '', def: '', spa: '', spd: '', spe: '' } } }}
-            names={names}
-            features={features}
-            submitLabel="Guardar ficha"
-            onSubmit={save}
-          />
-        </form>
-      )}
+        </EntryForm>
+      </div>
     </section>
   );
 }

@@ -46,6 +46,18 @@ export interface FriendshipRow { id: string; requester_id: string; addressee_id:
 export interface ProfileRow { id: string; username: string; display_name: string; avatar_url: string | null }
 export interface TeamMemberRow { locke_id: string; entry_id: string; owner_id?: string }
 export interface EntryVersionRow { id: string; entry_id: string; seq: number; event: 'created' | 'edited' | 'evolved' | 'imported'; form_id: string; snapshot: Record<string, unknown>; created_at: string }
+export interface StageSnapshotRow {
+  id: string;
+  locke_id: string;
+  owner_id?: string;
+  label: string;
+  badges?: number;
+  file_id?: string | null;
+  file_name?: string | null;
+  created_at: string;
+  entry_ids: string[];
+  team?: LocalRow[];
+}
 export interface SpeciesRow { id: number; name: string; generation: number }
 export interface FormRow { id: string; species_id: number; form_key: string; name: string; type1: string; type2: string | null; pokeapi_id: number | null }
 
@@ -60,6 +72,7 @@ class HofDB extends Dexie {
   friendship!: Table<FriendshipRow, string>;
   profile_cache!: Table<ProfileRow, string>;
   entry_version!: Table<EntryVersionRow, string>;
+  stage_snapshot!: Table<StageSnapshotRow, string>;
   league_team_member!: Table<TeamMemberRow, [string, string]>;
   species!: Table<SpeciesRow, number>;
   form!: Table<FormRow, string>;
@@ -95,6 +108,7 @@ class HofDB extends Dexie {
     this.version(4).stores({ league_team_member: '[locke_id+entry_id], locke_id' });
     this.version(5).stores({ friendship: 'id', profile_cache: 'id' });
     this.version(6).stores({ award: 'id, entry_id, locke_id, owner_id, updated_at', locke: 'id, owner_id, updated_at' });
+    this.version(7).stores({ stage_snapshot: 'id, locke_id, created_at' });
   }
   rows(table: SyncTable): Table<LocalRow, string> {
     return this.table(table) as Table<LocalRow, string>;

@@ -1,204 +1,233 @@
-import { useState, useCallback, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
 import { db, saveRow } from '../db/local';
 import { loadNames } from '../catalog/names';
-import { DISPLAY_LANG } from '../config';
+import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { parsePk6 } from '../import/pk6';
 import { parseShowdown } from '../import/showdown';
-import { prepareImport, type ImportItem } from '../import/plan';
-import { SyncChip } from '../layout/Shell';
+import { itemToInsert, prepareImport, type ImportItem } from '../import/plan';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
+import { CheckIcon, UploadIcon } from '../ui/Icons';
 
 export function Import() {
-  const { id: lockeId } = useParams<{ id: string }>();
+  const { id: lockeId = '' } = useParams<{ id: string }>();
   const { session } = useAuth();
   const me = session?.uid ?? null;
-  const navigate = useNavigate();
-  const [names, setNames] = useState<any>(null);
+  const { names, forms } = useCatalogMaps();
+
   const [items, setItems] = useState<ImportItem[]>([]);
+  const [importedKeys, setImportedKeys] = useState<Set<string>>(new Set());
   const [rawText, setRawText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [forms, setForms] = useState<any[]>([]);
 
-  useEffect(() => {
-    loadNames(DISPLAY_LANG).then(setNames);
-    loadNames('en').then(() => { /* en names loaded for resolve */ });
-    db.form.toArray().then(setForms);
-  }, []);
+  const locke = useLiveQuery(() => db.locke.get(lockeId), [lockeId]);
 
   const checkDuplicate = async (fingerprint: string | null): Promise<string | null> => {
     if (!fingerprint || !lockeId) return null;
-    const rows = await db.pokemon_entry.where('import_fingerprint').equals(fingerprint).filter((e: any) => e.locke_id === lockeId).toArray();
+    const rows = await db.pokemon_entry
+      .where('import_fingerprint')
+      .equals(fingerprint)
+      .filter((e) => e.locke_id === lockeId && !e.deleted_at)
+      .toArray();
     return rows.length > 0 ? rows[0].id : null;
   };
 
-  const readPk6 = async (file: File) => {
-    const ab = await file.arrayBuffer();
-    const bytes = new Uint8Array(ab);
-    try {
-      return { mon: parsePk6(bytes), error: undefined };
-    } catch (e: any) {
-      return { mon: null, error: e.message ?? String(e) };
-    }
+  const buildPlan = async (inputs: { label: string; mon?: ReturnType<typeof parsePk6>; error?: string }[]) => {
+    const display = names ?? (await loadNames('es'));
+    const en = await loadNames('en');
+    const filled = await Promise.all(
+      inputs.map(async (inp) => ({
+        ...inp,
+        duplicateOf: inp.mon?.fingerprint ? await checkDuplicate(inp.mon.fingerprint) : null,
+      })),
+    );
+    const plan = prepareImport(filled, {
+      display,
+      en,
+      forms,
+      findDuplicate: () => null,
+    });
+    const merged = plan.map((p, i) => ({
+      ...p,
+      duplicateOf: filled[i].duplicateOf ?? p.duplicateOf,
+      action: (filled[i].duplicateOf ? 'skip' : p.action) as ImportItem['action'],
+    }));
+    setItems(merged);
+    setImportedKeys(new Set());
   };
 
   const onFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
     setError(null);
-    const inputs = await Promise.all(files.map(async (f) => {
-      const r = await readPk6(f);
-      return { label: f.name, mon: r.mon, error: r.error };
-    }));
+    const inputs = await Promise.all(
+      files.map(async (f) => {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        try {
+          return { label: f.name, mon: parsePk6(bytes) };
+        } catch (err: unknown) {
+          return { label: f.name, error: (err as { message?: string })?.message ?? String(err) };
+        }
+      }),
+    );
     await buildPlan(inputs);
   };
 
   const onText = async () => {
     if (!rawText.trim()) return;
     setError(null);
-    let mons: any[];
     try {
-      mons = parseShowdown(rawText);
-    } catch (e: any) {
-      setError(e.message ?? String(e));
-      return;
+      const mons = parseShowdown(rawText);
+      if (mons.length === 0) {
+        setError('No se detectó ningún bloque de Pokémon Showdown válido.');
+        return;
+      }
+      await buildPlan(mons.map((m, i) => ({ label: `Showdown #${i + 1}`, mon: m })));
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message ?? String(err));
     }
-    const inputs = mons.map((m: any, i: number) => ({ label: `Showdown ${i + 1}`, mon: m, error: undefined }));
-    await buildPlan(inputs);
-  };
-
-  const buildPlan = async (inputs: { label: string; mon: any; error: string | undefined }[]) => {
-    if (!names) return;
-    const filled = await Promise.all(inputs.map(async (inp) => {
-      let duplicateOf: string | null = null;
-      if (inp.mon?.fingerprint) duplicateOf = await checkDuplicate(inp.mon.fingerprint);
-      return { ...inp, duplicateOf };
-    }));
-    const en = await loadNames('en');
-    const plan = prepareImport(filled, {
-      display: names,
-      en,
-      forms,
-      findDuplicate: () => null,
-    } as any);
-    const merged = plan.map((p: any, i: number) => ({ ...p, duplicateOf: filled[i].duplicateOf ?? p.duplicateOf, error: p.error ?? undefined }));
-    setItems(merged as any);
   };
 
   const confirmItem = async (item: ImportItem) => {
     if (!lockeId || !item.mon || !item.formId) return;
     setSaving(true);
     try {
-      const row: any = {
-        id: crypto.randomUUID(),
-        locke_id: lockeId,
-        form_id: item.formId,
-        nickname: item.mon.nickname,
-        level: item.level,
-        gender: item.mon.gender,
-        nature: item.mon.natureName,
-        ability: item.mon.abilityName,
-        moves: item.mon.moveNames.slice(0, 4),
-        held_item: item.mon.heldItemName,
-        is_shiny: item.mon.isShiny,
-        stats: item.mon.stats ? { ...item.mon.stats } : null,
-        ivs: item.mon.ivs ? { ...item.mon.ivs } : null,
-        evs: item.mon.evs ? { ...item.mon.evs } : null,
-        tera_type: item.mon.teraType,
-        source: 'import',
-        import_fingerprint: item.mon.fingerprint,
+      const id = crypto.randomUUID();
+      await saveRow('pokemon_entry', id, {
+        ...itemToInsert(item, lockeId),
+        owner_id: me,
+        status: 'alive',
         version: 1,
-      };
-      await saveRow('pokemon_entry', row.id, row);
-      setItems((cur) => cur.map((x) => (x.key === item.key ? { ...x, action: 'skip' as const } : x)));
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+      });
+      setImportedKeys((prev) => new Set([...prev, item.key]));
+    } catch (err: unknown) {
+      setError(String((err as { message?: string })?.message ?? err));
     } finally {
       setSaving(false);
     }
   };
 
+  const readyItems = items.filter((it) => !it.error && it.formId && !it.duplicateOf && !importedKeys.has(it.key));
+
+  const confirmAll = async () => {
+    for (const item of readyItems) {
+      await confirmItem(item);
+    }
+  };
+
   return (
     <section className="page">
+      <Breadcrumbs
+        items={[
+          { label: 'Mis lockes', to: '/lockes' },
+          { label: String(locke?.title ?? 'Locke'), to: `/lockes/${lockeId}` },
+          { label: 'Importar' },
+        ]}
+      />
+
       <div className="page__head">
-        <h1>Importar Pokémon</h1>
-        <nav>
-          <button onClick={onText} className="btn btn--ghost">Pegar texto de Showdown</button>
-        </nav>
+        <div className="page__title-group">
+          <h1>Importar Pokémon</h1>
+          <p className="page__lead">
+            Carga uno o varios archivos .pk6 de PKHeX o pega equipos de Pokémon Showdown con previsualización previa.
+          </p>
+        </div>
+        <Link to={`/lockes/${lockeId}`} className="btn btn--ghost">Volver al locke</Link>
       </div>
 
-      <div style={{ display: 'grid', gap: 14, maxWidth: '700px' }}>
-        <fieldset className="stack form">
-          <legend>Archivo .pk6 (descifrado, de PKHeX)</legend>
-          <input type="file" accept=".pk6" multiple onChange={onFiles} />
-          <p className="muted small">Sube uno o varios archivos .pk6. Los .ek6 (cifrados) no se pueden leer.</p>
+      <div className="form-grid" style={{ alignItems: 'start' }}>
+        <fieldset className="stack">
+          <legend>Archivos .pk6 (PKHeX)</legend>
+          <input type="file" accept=".pk6" multiple onChange={(e) => void onFiles(e)} />
+          <p className="muted small">
+            Admite selección múltiple de archivos .pk6 descifrados. Los .ek6 cifrados se rechazan automáticamente.
+          </p>
         </fieldset>
 
-        <fieldset className="stack form">
+        <fieldset className="stack">
           <legend>Texto de Pokémon Showdown</legend>
           <textarea
             rows={6}
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
-            placeholder="Pega aquí el texto de un equipo de Showdown…"
+            placeholder="Pega aquí uno o varios Pokémon en formato Showdown…"
           />
-          <p className="muted small">Un Pokémon por bloque, separados por línea en blanco.</p>
-          <button className="btn btn--primary" type="button" onClick={onText} disabled={!rawText.trim()}>
-            Leer texto
+          <button type="button" className="btn btn--primary" onClick={() => void onText()} disabled={!rawText.trim()}>
+            <UploadIcon size={15} />
+            <span>Previsualizar texto</span>
           </button>
         </fieldset>
-
-        {error && <p role="alert" className="msg msg--error">{error}</p>}
-
-        {items.length > 0 && (
-          <>
-            <h2>Previsualización (nada se guarda hasta confirmar)</h2>
-            <ul className="list">
-              {items.map((item: ImportItem) => (
-                <li key={item.key} className="item item--col">
-                  <div>
-                    <h3>{item.label}</h3>
-                    {item.error && <p role="alert" className="msg msg--error">{item.error}</p>}
-                    {!item.error && item.mon && (
-                      <div className="facts">
-                        <dt>Especie</dt><dd>{item.mon.speciesName ?? '—'}</dd>
-                        <dt>Nivel</dt><dd>{item.mon.level ?? '—'}</dd>
-                        <dt>Apodo</dt><dd>{item.mon.nickname ?? '—'}</dd>
-                        <dt>Variocolor</dt><dd>{item.mon.isShiny ? 'Sí' : 'No'}</dd>
-                      </div>
-                    )}
-                    {item.warnings.length > 0 && (
-                      <ul className="chips" style={{ marginTop: 6 }}>
-                        {item.warnings.map((w: string, i: number) => (
-                          <li key={i} className="chip">{w}</li>
-                        ))}
-                      </ul>
-                    )}
-                    {item.duplicateOf && (
-                      <p className="muted small">Posible duplicado de una ficha ya guardada en este locke.</p>
-                    )}
-                  </div>
-                  <div className="actions">
-                    {item.action === 'create' && !item.error && !item.duplicateOf && (
-                      <button
-                        className="btn btn--primary"
-                        onClick={() => void confirmItem(item)}
-                        disabled={saving}
-                      >
-                        Importar
-                      </button>
-                    )}
-                    {item.action === 'skip' && (
-                      <span className="muted small">Omitido</span>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
       </div>
+
+      {error && <p role="alert" className="msg msg--error">{error}</p>}
+
+      {items.length > 0 && (
+        <div className="stack">
+          <div className="section-head">
+            <h2>Previsualización ({items.length})</h2>
+            {readyItems.length > 1 && (
+              <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={() => void confirmAll()}>
+                Importar los {readyItems.length} válidos
+              </button>
+            )}
+          </div>
+
+          <ul className="list">
+            {items.map((item) => {
+              const done = importedKeys.has(item.key);
+              return (
+                <li key={item.key} className="item item--col">
+                  <div className="item__row">
+                    <div>
+                      <h3>{item.label}</h3>
+                      {item.error && <p role="alert" className="msg msg--error" style={{ marginTop: 6 }}>{item.error}</p>}
+                    </div>
+                    <div className="actions">
+                      {done ? (
+                        <span className="pill" data-status="won">
+                          <CheckIcon size={13} />
+                          <span>Importado</span>
+                        </span>
+                      ) : !item.error && item.formId ? (
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          onClick={() => void confirmItem(item)}
+                          disabled={saving}
+                        >
+                          {item.duplicateOf ? 'Importar igualmente' : 'Importar'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {!item.error && item.mon && (
+                    <dl className="facts">
+                      <dt>Especie</dt><dd>{item.mon.speciesName ?? '—'}</dd>
+                      <dt>Nivel</dt><dd>{item.level ?? '—'}</dd>
+                      <dt>Apodo</dt><dd>{item.mon.nickname ?? '—'}</dd>
+                      <dt>Variocolor</dt><dd>{item.mon.isShiny ? 'Sí' : 'No'}</dd>
+                    </dl>
+                  )}
+
+                  {item.warnings.length > 0 && (
+                    <ul className="chips">
+                      {item.warnings.map((w, i) => <li key={i} className="chip">{w}</li>)}
+                    </ul>
+                  )}
+
+                  {item.duplicateOf && !done && (
+                    <p className="muted small">Posible duplicado de una ficha ya guardada en este locke.</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

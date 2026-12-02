@@ -1,30 +1,39 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
-import { db, saveRow } from '../db/local';
-import { SyncChip } from '../layout/Shell';
+import { db, saveRow, softDelete } from '../db/local';
+import { VISIBILITY_LABEL, type Visibility } from '../domain/locke';
+import { ensureOfficialCategories } from '../domain/officialCategories';
+import { Medal } from '../ui/Medal';
+import { EmptyState } from '../ui/EmptyState';
+import { LayersIcon, PlusIcon, TrashIcon } from '../ui/Icons';
 
 export function Library() {
   const { session } = useAuth();
   const me = session?.uid ?? null;
-  const [categories, setCategories] = useState<any[]>([]);
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
-  const [newVisibility, setNewVisibility] = useState<'private' | 'friends' | 'community'>('private');
+  const [newVisibility, setNewVisibility] = useState<Visibility>('private');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    db.category.filter((c: any) => c.deleted_at === null).toArray().then(setCategories);
-  }, [me]);
+    void ensureOfficialCategories();
+  }, []);
 
-  const official = categories.filter((c: any) => c.kind === 'official');
-  const custom = categories.filter((c: any) => c.kind === 'custom');
+  const categories = useLiveQuery(
+    () => db.category.filter((c) => !c.deleted_at).toArray(),
+    [],
+    [],
+  );
+
+  const official = categories.filter((c) => c.kind === 'official');
+  const custom = categories.filter((c) => c.kind === 'custom');
 
   const createCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!me || !newName.trim()) return;
+    if (!newName.trim()) return;
     setSaving(true);
     try {
       const id = crypto.randomUUID();
@@ -42,77 +51,128 @@ export function Library() {
       setNewName('');
       setNewDescription('');
       setNewVisibility('private');
-      const updated = await db.category.filter((c: any) => c.deleted_at === null).toArray();
-      setCategories(updated);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (err: unknown) {
+      setError(String((err as { message?: string })?.message ?? err));
     } finally {
       setSaving(false);
     }
   };
 
+  const removeCustom = async (id: string) => {
+    if (!confirm('¿Mover esta categoría a la papelera?')) return;
+    await softDelete('category', id);
+  };
+
   return (
     <section className="page">
       <div className="page__head">
-        <h1>Biblioteca</h1>
-        <SyncChip />
+        <div className="page__title-group">
+          <h1>Biblioteca de categorías</h1>
+          <p className="page__lead">
+            Las categorías oficiales puntúan en rankings; las personales te permiten crear medallas propias para tus lockes.
+          </p>
+        </div>
       </div>
-      <p className="muted">Las categorías oficiales se aplican a cualquier ficha. Las personales son tuyas y puedes compartirlas.</p>
 
-      <form onSubmit={createCategory} className="form" style={{ maxWidth: '620px', marginBottom: 24 }}>
+      <form onSubmit={createCategory} className="panel form">
         <h2>Crear categoría personal</h2>
-        <label>
-          Nombre
-          <input required value={newName} onChange={(e) => setNewName(e.target.value)} />
-        </label>
+        <div className="form-grid">
+          <label>
+            Nombre
+            <input
+              required
+              placeholder="Ej. Salvavidas del equipo"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+          </label>
+          <label>
+            Visibilidad
+            <select value={newVisibility} onChange={(e) => setNewVisibility(e.target.value as Visibility)}>
+              <option value="private">Privada (solo tú)</option>
+              <option value="friends">Amigos</option>
+              <option value="community">Comunidad (descubrible)</option>
+            </select>
+          </label>
+        </div>
         <label>
           Descripción (opcional)
-          <input value={newDescription} onChange={(e) => setNewDescription(e.target.value)} />
-        </label>
-        <label>
-          Visibilidad
-          <select value={newVisibility} onChange={(e) => setNewVisibility(e.target.value as any)}>
-            <option value="private">Privada (solo tú)</option>
-            <option value="friends">Amigos</option>
-            <option value="community">Comunidad (descubrible)</option>
-          </select>
+          <input
+            placeholder="Cuándo se concede esta medalla…"
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+          />
         </label>
         {error && <p role="alert" className="msg msg--error">{error}</p>}
-        <button className="btn btn--primary" type="submit" disabled={saving}>
-          {saving ? 'Creando…' : 'Crear categoría'}
-        </button>
+        <div>
+          <button className="btn btn--primary" type="submit" disabled={saving}>
+            <PlusIcon size={15} />
+            <span>{saving ? 'Creando…' : 'Crear categoría'}</span>
+          </button>
+        </div>
       </form>
 
-      <h2>Oficiales</h2>
-      {official.length === 0 ? <p className="muted">Sin categorías oficiales cargadas.</p> : (
+      <div className="section-head">
+        <h2>Oficiales ({official.length})</h2>
+      </div>
+      {official.length === 0 ? (
+        <p className="muted small">Sin categorías oficiales cargadas en local todavía.</p>
+      ) : (
         <ul className="list">
-          {official.map((c: any) => (
-            <li key={c.id} className="item item--col">
-              <div>
-                <h3>{c.name}</h3>
-                <p className="muted small">{c.description ?? 'Sin descripción'}</p>
+          {official.map((c) => (
+            <li key={c.id} className="item">
+              <div className="actions">
+                <Medal medalKey={String(c.key ?? c.id)} label={String(c.name)} size={24} />
+                <div>
+                  <h3>{String(c.name)}</h3>
+                  <p className="muted small">{String(c.description ?? 'Categoría oficial')}</p>
+                </div>
               </div>
+              <span className="pill pill--gold">Oficial</span>
             </li>
           ))}
         </ul>
       )}
 
-      <h2>Tus categorías</h2>
+      <div className="section-head">
+        <h2>Tus categorías ({custom.length})</h2>
+      </div>
       {custom.length === 0 ? (
-        <p className="muted">Aún no has creado categorías personales.</p>
+        <EmptyState
+          icon={<LayersIcon size={24} />}
+          title="Sin categorías personales"
+          description="Crea arriba tu primera medalla personalizada para premiar hazañas concretas de tu partida."
+        />
       ) : (
         <ul className="list">
-          {custom.map((c: any) => (
-            <li key={c.id} className="item item--col">
-              <div>
-                <h3>{c.name}</h3>
-                <p className="muted small">{c.description ?? 'Sin descripción'} · revisión {c.revision}</p>
-              </div>
-              <div className="actions">
-                <Link to={`/biblioteca/${c.id}`} className="btn btn--ghost">Editar</Link>
-              </div>
-            </li>
-          ))}
+          {custom.map((c) => {
+            const vis = (c.visibility as Visibility) ?? 'private';
+            return (
+              <li key={c.id} className="item">
+                <div className="actions">
+                  <Medal medalKey={String(c.key ?? c.id)} label={String(c.name)} size={24} />
+                  <div>
+                    <h3>{String(c.name)}</h3>
+                    <p className="muted small">
+                      {c.description ? `${String(c.description)} · ` : ''}
+                      revisión {String(c.revision ?? 1)}
+                    </p>
+                  </div>
+                </div>
+                <div className="actions">
+                  <span className="pill">{VISIBILITY_LABEL[vis] ?? vis}</span>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    aria-label={`Eliminar ${String(c.name)}`}
+                    onClick={() => void removeCustom(c.id)}
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth, authMessage } from '../auth/AuthProvider';
+import { authMessage, createUserProfile } from '../auth/AuthProvider';
 import {
-  getFirebaseAuth,
-  signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  getFirebaseAuth,
+  normalizePokeLockeEmail,
+  signInWithEmailAndPassword,
 } from '../lib/firebase';
+import { TrophyIcon } from '../ui/Icons';
+import { ThemeToggle } from '../ui/useTheme';
 
 export function Login() {
-  const { signOut } = useAuth();
-  const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [error, setError] = useState<string | null>(null);
@@ -21,27 +21,21 @@ export function Login() {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const email = normalizePokeLockeEmail(identifier);
+    if (!email) {
+      setError('Introduce tu usuario de PokeLocke o correo electrónico.');
+      return;
+    }
     setSending(true);
     try {
       if (mode === 'login') {
         await signInWithEmailAndPassword(auth, email, password);
       } else {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
-        // Crear perfil en Firestore
-        const { setDoc, doc, getFirebaseDb } = await import('../lib/firebase');
-        await setDoc(doc(getFirebaseDb(), 'profiles', cred.user.uid), {
-          id: cred.user.uid,
-          username: email.split('@')[0],
-          display_name: email.split('@')[0],
-          avatar_url: null,
-          role: 'user',
-          approved: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
+        await createUserProfile(cred.user.uid, identifier);
       }
-    } catch (e: any) {
-      setError(authMessage(e) ?? String(e?.message ?? e));
+    } catch (err: unknown) {
+      setError(authMessage(err as { code?: string; message?: string }) ?? String((err as { message?: string })?.message ?? err));
     } finally {
       setSending(false);
     }
@@ -50,11 +44,55 @@ export function Login() {
   return (
     <section className="auth">
       <div className="auth__card">
-        <h1>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
-        <form onSubmit={onSubmit} className="form">
+        <div className="auth__brand">
+          <span className="brand__badge" aria-hidden="true">
+            <TrophyIcon size={18} />
+          </span>
+          <div className="brand__text">
+            <span className="brand__name">Pokémon Hall of Fame</span>
+            <span className="brand__sub">Conectado con PokeLocke</span>
+          </div>
+        </div>
+
+        <div className="seg" role="tablist" aria-label="Modo de acceso" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            onClick={() => { setMode('login'); setError(null); }}
+          >
+            Iniciar sesión
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'signup'}
+            onClick={() => { setMode('signup'); setError(null); }}
+          >
+            Crear cuenta
+          </button>
+        </div>
+
+        <div>
+          <h1 style={{ fontSize: '1.35rem' }}>{mode === 'login' ? 'Entra con tu cuenta de PokeLocke' : 'Crear cuenta'}</h1>
+          <p className="muted small" style={{ marginTop: 4 }}>
+            {mode === 'login'
+              ? 'Usa el mismo usuario y contraseña que en la app móvil y el launcher.'
+              : 'Crea una cuenta compartida para PokeLocke y Hall of Fame.'}
+          </p>
+        </div>
+
+        <form onSubmit={onSubmit} className="stack">
           <label>
-            Correo electrónico
-            <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            Usuario o correo electrónico
+            <input
+              type="text"
+              required
+              autoComplete="username"
+              placeholder="Ej. freme o freme@pokelocke.com"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+            />
           </label>
           <label>
             Contraseña
@@ -63,26 +101,18 @@ export function Login() {
               required
               minLength={6}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              placeholder="Mínimo 6 caracteres"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
           {error && <p role="alert" className="msg msg--error">{error}</p>}
-          <button className="btn btn--primary" type="submit" disabled={sending}>
-            {sending ? '…' : mode === 'login' ? 'Entrar' : 'Crear cuenta'}
+          <button className="btn btn--primary btn--full" type="submit" disabled={sending}>
+            {sending ? 'Conectando…' : mode === 'login' ? 'Entrar' : 'Crear cuenta'}
           </button>
         </form>
-        <div className="divider"><span>{mode === 'login' ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}</span></div>
-        <button className="btn btn--ghost" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
-          {mode === 'login' ? 'Regístrate' : 'Inicia sesión'}
-        </button>
-        <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '14px 0' }} />
-        <p className="muted small" style={{ textAlign: 'center', marginTop: 10 }}>
-          Tu cuenta queda pendiente hasta que un administrador la apruebe en Firebase.
-        </p>
-        <Link to="/" className="btn btn--ghost" style={{ marginTop: 8, textAlign: 'center', display: 'block' }}>
-          Volver
-        </Link>
+
+        <ThemeToggle />
       </div>
     </section>
   );
