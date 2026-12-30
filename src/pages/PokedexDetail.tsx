@@ -161,6 +161,11 @@ export function PokedexDetail() {
     ? specimens.filter((sp) => sp.locke.id === selectedLockeId)
     : specimens;
 
+  const megas = useMemo(
+    () => (Number.isFinite(speciesId) && speciesId > 0 ? getMegasForSpecies(speciesId) : []),
+    [speciesId],
+  );
+
   if (data === undefined) {
     return (
       <section className="page">
@@ -185,7 +190,6 @@ export function PokedexDetail() {
   }
 
   const displayName = names?.species[species.id] ?? species.name;
-  const megas = useMemo(() => getMegasForSpecies(species.id), [species.id]);
 
   return (
     <section className="page page--wide">
