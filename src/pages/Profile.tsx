@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
@@ -15,12 +15,14 @@ export function Profile() {
   const [savedMsg, setSavedMsg] = useState(false);
 
   const openConflicts = useLiveQuery(() => db.conflicts.where('status').equals('open').count(), [], 0);
+  const seededRef = useRef(false);
 
   useEffect(() => {
-    if (profile?.display_name && !name) {
+    if (!seededRef.current && profile?.display_name) {
+      seededRef.current = true;
       setName(profile.display_name);
     }
-  }, [profile?.display_name, name]);
+  }, [profile?.display_name]);
 
   const saveName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +56,7 @@ export function Profile() {
       <div className="page__head">
         <div className="page__title-group">
           <h1>Perfil y ajustes</h1>
-          <p className="page__lead">Cuenta compartida con PokeLocke (`pokelocke-orion`), tema visual y respaldos.</p>
+          <p className="page__lead">Tu cuenta de PokeLocke sincronizada, apariencia y copias de seguridad.</p>
         </div>
       </div>
 
@@ -69,8 +71,8 @@ export function Profile() {
           </div>
         </div>
         <dl className="facts">
-          <dt>Proyecto Firebase</dt>
-          <dd>pokelocke-orion (RTDB · Plan Spark)</dd>
+          <dt>Cuenta vinculada</dt>
+          <dd>PokeLocke (sincronización en la nube)</dd>
           <dt>Rol</dt>
           <dd>{profile?.role === 'admin' ? 'Administrador' : 'Entrenador'}</dd>
         </dl>
@@ -82,7 +84,7 @@ export function Profile() {
         <ThemeToggle />
       </div>
 
-      <form onSubmit={saveName} className="panel form">
+      <form onSubmit={saveName} className="panel">
         <h2>Nombre para mostrar</h2>
         <label>
           Nombre visible

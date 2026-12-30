@@ -1,143 +1,179 @@
-/* Design Tokens — Museo Pokémon Moderno (Claro & Oscuro) */
+/* Design Tokens — Porcelain Archive (Pokémon HOME) & Champion Chamber (Oscuro) */
 :root {
   color-scheme: light;
-  --font-sans: 'Plus Jakarta Sans', ui-rounded, 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-num: 'Barlow Condensed', 'Outfit', system-ui, sans-serif;
 
-  /* Superficies y tintas — Modo Claro (Pokémon HOME luminoso) */
-  --bg: #f6f7fb;
+  /* Superficies y tintas — Modo Claro (Porcelana Pokémon HOME) */
+  --bg: #f3f5f8;
   --bg-elevated: #ffffff;
   --panel: #ffffff;
-  --panel-muted: #f0f3f8;
-  --fg: #161b26;
-  --soft: #5a6478;
-  --muted-fg: #6b7488;
-  --line: rgba(22, 27, 38, 0.11);
-  --line-strong: rgba(22, 27, 38, 0.2);
+  --panel-muted: #ebf0f5;
+  --panel-recessed: #e4eaf1;
+  --fg: #141d29;
+  --soft: #4d5b6e;
+  --muted-fg: #607085;
+  --line: rgba(20, 29, 41, 0.09);
+  --line-strong: rgba(20, 29, 41, 0.16);
+  --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 
-  /* Acentos */
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  /* Acento principal — Emerald-Teal Pokémon HOME (contraste ≥5:1 con texto blanco) */
+  --primary: #0a7c6e;
+  --primary-bright: #16a895;
+  --primary-hover: #086559;
   --primary-fg: #ffffff;
-  --primary-soft: rgba(37, 99, 235, 0.1);
+  --primary-soft: rgba(10, 124, 110, 0.1);
+  --primary-line: rgba(10, 124, 110, 0.28);
 
-  --accent: #161b26;
+  --accent: #141d29;
   --accent-fg: #ffffff;
 
-  /* Prestigio Hall of Fame */
-  --gold: #d99b26;
-  --gold-bright: #f5c451;
-  --gold-soft: rgba(217, 155, 38, 0.14);
-  --gold-line: rgba(217, 155, 38, 0.42);
-  --gold-fg: #181308;
-  --silver: #94a3b8;
-  --bronze: #c2784a;
+  /* Prestigio — Champion Champagne Gold */
+  --gold: #c68617;
+  --gold-bright: #efbf53;
+  --gold-light: #f9e199;
+  --gold-ink: #6b4505;
+  --gold-soft: rgba(212, 152, 34, 0.13);
+  --gold-line: rgba(198, 134, 23, 0.42);
+  --gold-fg: #1c1303;
+  --silver: #8fa0b5;
+  --silver-soft: rgba(143, 160, 181, 0.16);
+  --bronze: #b87143;
+  --bronze-soft: rgba(184, 113, 67, 0.14);
 
   /* Semánticos */
-  --focus: #2563eb;
-  --ok: #15803d;
-  --ok-soft: rgba(21, 128, 61, 0.11);
-  --bad: #dc2626;
-  --bad-soft: rgba(220, 38, 38, 0.11);
-  --warn: #d97706;
-  --warn-soft: rgba(217, 119, 6, 0.13);
+  --focus: #0a7c6e;
+  --ok: #0d7a5f;
+  --ok-soft: rgba(13, 122, 95, 0.1);
+  --bad: #c9333c;
+  --bad-soft: rgba(201, 51, 60, 0.1);
+  --warn: #b46909;
+  --warn-soft: rgba(180, 105, 9, 0.12);
 
-  /* Geometría y elevación */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 22px;
+  /* Textura arquitectónica sutil (patrón HOME) */
+  --bg-pattern: radial-gradient(rgba(20, 29, 41, 0.055) 1px, transparent 1px);
+  --bg-pattern-size: 26px 26px;
+
+  /* Geometría y elevación táctil (satin porcelain) */
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 13px;
+  --r-lg: 18px;
+  --r-xl: 24px;
   --r-full: 999px;
 
-  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-sm: 0 2px 8px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
-  --shadow-md: 0 10px 26px -8px rgba(16, 24, 40, 0.12), 0 4px 10px -4px rgba(16, 24, 40, 0.06);
-  --shadow-gold: 0 10px 28px -10px rgba(217, 155, 38, 0.35);
+  --shadow-xs: 0 1px 2px rgba(20, 29, 41, 0.05), 0 2px 0 rgba(20, 29, 41, 0.025);
+  --shadow-sm: 0 4px 12px -2px rgba(20, 29, 41, 0.07), 0 2px 0 rgba(20, 29, 41, 0.035);
+  --shadow-md: 0 16px 36px -12px rgba(20, 29, 41, 0.15), 0 4px 12px -4px rgba(20, 29, 41, 0.07);
+  --shadow-gold: 0 12px 30px -10px rgba(198, 134, 23, 0.34), 0 2px 0 rgba(198, 134, 23, 0.14);
 
-  --sidebar-w: 256px;
-  --bottom-h: 64px;
+  --sidebar-w: 254px;
+  --bottom-h: 66px;
   --t-fast: 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --t-med: 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-med: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Superficies y tintas — Modo Oscuro (Vitrina / Salón de la Fama) */
-  --bg: #0e1117;
-  --bg-elevated: #161b24;
-  --panel: #161b24;
-  --panel-muted: #1e2532;
-  --fg: #f1f5f9;
-  --soft: #94a3b8;
-  --muted-fg: #7e8ca0;
-  --line: rgba(241, 245, 249, 0.1);
-  --line-strong: rgba(241, 245, 249, 0.2);
+  /* Superficies y tintas — Modo Oscuro (Cámara del Campeón) */
+  --bg: #0b1018;
+  --bg-elevated: #121a26;
+  --panel: #121a26;
+  --panel-muted: #182231;
+  --panel-recessed: #0d141f;
+  --fg: #eef2f7;
+  --soft: #9fb0c4;
+  --muted-fg: #8395ab;
+  --line: rgba(238, 242, 247, 0.09);
+  --line-strong: rgba(238, 242, 247, 0.18);
+  --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.055);
 
-  --primary: #60a5fa;
-  --primary-hover: #3b82f6;
-  --primary-fg: #0b1220;
-  --primary-soft: rgba(96, 165, 250, 0.14);
+  --primary: #34cbb6;
+  --primary-bright: #5fe6d3;
+  --primary-hover: #24b4a0;
+  --primary-fg: #05201c;
+  --primary-soft: rgba(52, 203, 182, 0.13);
+  --primary-line: rgba(52, 203, 182, 0.32);
 
-  --accent: #f1f5f9;
-  --accent-fg: #0e1117;
+  --accent: #eef2f7;
+  --accent-fg: #0b1018;
 
-  --gold: #f4be4f;
-  --gold-bright: #ffd675;
-  --gold-soft: rgba(244, 190, 79, 0.14);
-  --gold-line: rgba(244, 190, 79, 0.38);
-  --gold-fg: #141006;
+  --gold: #e9b752;
+  --gold-bright: #f8d885;
+  --gold-light: #fff0be;
+  --gold-ink: #f8d885;
+  --gold-soft: rgba(233, 183, 82, 0.13);
+  --gold-line: rgba(233, 183, 82, 0.36);
+  --gold-fg: #181103;
   --silver: #cbd5e1;
-  --bronze: #e09160;
+  --silver-soft: rgba(203, 213, 225, 0.12);
+  --bronze: #df9261;
+  --bronze-soft: rgba(223, 146, 97, 0.14);
 
-  --focus: #93c5fd;
-  --ok: #4ade80;
-  --ok-soft: rgba(74, 222, 128, 0.13);
+  --focus: #5fe6d3;
+  --ok: #46d9a8;
+  --ok-soft: rgba(70, 217, 168, 0.12);
   --bad: #f87171;
   --bad-soft: rgba(248, 113, 113, 0.14);
   --warn: #fbbf24;
   --warn-soft: rgba(251, 191, 36, 0.14);
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 14px 34px -10px rgba(0, 0, 0, 0.55);
-  --shadow-gold: 0 12px 32px -10px rgba(244, 190, 79, 0.28);
+  --bg-pattern: radial-gradient(rgba(233, 183, 82, 0.055) 1px, transparent 1px);
+  --bg-pattern-size: 32px 32px;
+
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 6px 16px -4px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 18px 42px -12px rgba(0, 0, 0, 0.62);
+  --shadow-gold: 0 14px 36px -10px rgba(233, 183, 82, 0.24);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #0e1117;
-    --bg-elevated: #161b24;
-    --panel: #161b24;
-    --panel-muted: #1e2532;
-    --fg: #f1f5f9;
-    --soft: #94a3b8;
-    --muted-fg: #7e8ca0;
-    --line: rgba(241, 245, 249, 0.1);
-    --line-strong: rgba(241, 245, 249, 0.2);
-    --primary: #60a5fa;
-    --primary-hover: #3b82f6;
-    --primary-fg: #0b1220;
-    --primary-soft: rgba(96, 165, 250, 0.14);
-    --accent: #f1f5f9;
-    --accent-fg: #0e1117;
-    --gold: #f4be4f;
-    --gold-bright: #ffd675;
-    --gold-soft: rgba(244, 190, 79, 0.14);
-    --gold-line: rgba(244, 190, 79, 0.38);
-    --gold-fg: #141006;
+    --bg: #0b1018;
+    --bg-elevated: #121a26;
+    --panel: #121a26;
+    --panel-muted: #182231;
+    --panel-recessed: #0d141f;
+    --fg: #eef2f7;
+    --soft: #9fb0c4;
+    --muted-fg: #8395ab;
+    --line: rgba(238, 242, 247, 0.09);
+    --line-strong: rgba(238, 242, 247, 0.18);
+    --inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+    --primary: #34cbb6;
+    --primary-bright: #5fe6d3;
+    --primary-hover: #24b4a0;
+    --primary-fg: #05201c;
+    --primary-soft: rgba(52, 203, 182, 0.13);
+    --primary-line: rgba(52, 203, 182, 0.32);
+    --accent: #eef2f7;
+    --accent-fg: #0b1018;
+    --gold: #e9b752;
+    --gold-bright: #f8d885;
+    --gold-light: #fff0be;
+    --gold-ink: #f8d885;
+    --gold-soft: rgba(233, 183, 82, 0.13);
+    --gold-line: rgba(233, 183, 82, 0.36);
+    --gold-fg: #181103;
     --silver: #cbd5e1;
-    --bronze: #e09160;
-    --focus: #93c5fd;
-    --ok: #4ade80;
-    --ok-soft: rgba(74, 222, 128, 0.13);
+    --silver-soft: rgba(203, 213, 225, 0.12);
+    --bronze: #df9261;
+    --bronze-soft: rgba(223, 146, 97, 0.14);
+    --focus: #5fe6d3;
+    --ok: #46d9a8;
+    --ok-soft: rgba(70, 217, 168, 0.12);
     --bad: #f87171;
     --bad-soft: rgba(248, 113, 113, 0.14);
     --warn: #fbbf24;
     --warn-soft: rgba(251, 191, 36, 0.14);
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.28);
-    --shadow-md: 0 14px 34px -10px rgba(0, 0, 0, 0.55);
-    --shadow-gold: 0 12px 32px -10px rgba(244, 190, 79, 0.28);
+    --bg-pattern: radial-gradient(rgba(233, 183, 82, 0.055) 1px, transparent 1px);
+    --bg-pattern-size: 32px 32px;
+    --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-sm: 0 6px 16px -4px rgba(0, 0, 0, 0.42);
+    --shadow-md: 0 18px 42px -12px rgba(0, 0, 0, 0.62);
+    --shadow-gold: 0 14px 36px -10px rgba(233, 183, 82, 0.24);
   }
 }

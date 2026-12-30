@@ -1,16 +1,16 @@
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../auth/AuthProvider';
-import { db } from '../db/local';
-import { STATUS_LABEL, type LockeStatus } from '../domain/locke';
+import { db, type LocalRow } from '../db/local';
 import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { EmptyState } from '../ui/EmptyState';
+import { LockeCard } from '../ui/LockeCard';
 import { PlusIcon, TrophyIcon, UsersIcon } from '../ui/Icons';
 
 export function HallList() {
   const { session } = useAuth();
   const me = session?.uid ?? null;
-  const { gameLabelOf } = useCatalogMaps();
+  const { resolveLockeGame, resolveForm, speciesNameOf } = useCatalogMaps();
 
   const data = useLiveQuery(async () => {
     const [lockes, entries] = await Promise.all([
@@ -25,7 +25,18 @@ export function HallList() {
   const mine = lockes.filter((l) => l.owner_id === me || (!l.owner_id && me));
   const others = lockes.filter((l) => l.owner_id !== me && l.owner_id != null);
 
-  const countOf = (id: string) => entries.filter((e) => e.locke_id === id).length;
+  const entriesByLocke = new Map<string, LocalRow[]>();
+  for (const e of entries) {
+    const lid = String(e.locke_id ?? '');
+    const list = entriesByLocke.get(lid) ?? [];
+    list.push(e);
+    entriesByLocke.set(lid, list);
+  }
+
+  const speciesInfoOf = (entry: LocalRow) => {
+    const form = resolveForm(entry.form_id as string | undefined, entry);
+    return { pokeapiId: form?.pokeapi_id ?? 0, label: speciesNameOf(form) };
+  };
 
   return (
     <section className="page">
@@ -39,7 +50,7 @@ export function HallList() {
       </div>
 
       <div className="section-head">
-        <h2 className="section-title">
+        <h2 className="section-title section-title--gold">
           <TrophyIcon size={18} />
           <span>Tus salones</span>
         </h2>
@@ -59,35 +70,18 @@ export function HallList() {
         />
       ) : (
         <ul className="list">
-          {mine.map((l) => {
-            const meta = gameLabelOf(l.game_version_id as string | undefined);
-            const status = (l.status as LockeStatus) ?? 'in_progress';
-            return (
-              <li key={l.id} className="item">
-                <div className="item__main">
-                  <div className="actions">
-                    <h3>
-                      <Link to={`/hall/${l.id}`}>{String(l.title ?? 'Sin título')}</Link>
-                    </h3>
-                    <span className="pill" data-status={status}>
-                      {STATUS_LABEL[status] ?? status}
-                    </span>
-                  </div>
-                  <p className="muted small">
-                    {[meta.gameName, meta.versionLabel, `${countOf(l.id)} Pokémon`]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-                <div className="actions">
-                  <Link to={`/hall/${l.id}`} className="btn btn--gold btn--sm">
-                    <TrophyIcon size={14} />
-                    <span>Ver Hall</span>
-                  </Link>
-                </div>
-              </li>
-            );
-          })}
+          {mine.map((l) => (
+            <LockeCard
+              key={l.id}
+              locke={l}
+              meta={resolveLockeGame(l)}
+              entries={entriesByLocke.get(l.id) ?? []}
+              speciesNameFor={speciesInfoOf}
+              primaryHref={`/hall/${l.id}`}
+              hallHref={`/hall/${l.id}`}
+              variant="hall"
+            />
+          ))}
         </ul>
       )}
 
@@ -100,33 +94,18 @@ export function HallList() {
             </h2>
           </div>
           <ul className="list">
-            {others.map((l) => {
-              const meta = gameLabelOf(l.game_version_id as string | undefined);
-              const status = (l.status as LockeStatus) ?? 'in_progress';
-              return (
-                <li key={l.id} className="item">
-                  <div className="item__main">
-                    <div className="actions">
-                      <h3>
-                        <Link to={`/hall/${l.id}`}>{String(l.title ?? 'Sin título')}</Link>
-                      </h3>
-                      <span className="pill" data-status={status}>
-                        {STATUS_LABEL[status] ?? status}
-                      </span>
-                    </div>
-                    <p className="muted small">
-                      {[meta.gameName, meta.versionLabel, 'De otro entrenador'].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  <div className="actions">
-                    <Link to={`/hall/${l.id}`} className="btn btn--secondary btn--sm">
-                      <TrophyIcon size={14} />
-                      <span>Visitar Hall</span>
-                    </Link>
-                  </div>
-                </li>
-              );
-            })}
+            {others.map((l) => (
+              <LockeCard
+                key={l.id}
+                locke={l}
+                meta={resolveLockeGame(l)}
+                entries={entriesByLocke.get(l.id) ?? []}
+                speciesNameFor={speciesInfoOf}
+                primaryHref={`/hall/${l.id}`}
+                hallHref={`/hall/${l.id}`}
+                variant="hall"
+              />
+            ))}
           </ul>
         </>
       )}

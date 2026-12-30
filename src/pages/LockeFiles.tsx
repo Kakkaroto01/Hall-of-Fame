@@ -181,7 +181,7 @@ export function LockeFiles() {
         <div className="page__title-group">
           <h1>Archivos de partida</h1>
           <p className="page__lead">
-            Copias de `.sav` enviadas por LockeLauncher o subidas a mano (comprimidas con Gzip en RTDB · Plan Spark gratuito).
+            Copias de partida (.sav) enviadas por LockeLauncher o subidas manualmente con compresión automática.
           </p>
         </div>
         <Link to={`/lockes/${lockeId}`} className="btn btn--secondary">Volver al locke</Link>

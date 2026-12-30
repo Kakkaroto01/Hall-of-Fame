@@ -7,6 +7,7 @@ import {
   AlertIcon,
   BarChartIcon,
   BookOpenIcon,
+  BrandCrest,
   CheckIcon,
   HomeIcon,
   LayersIcon,
@@ -50,6 +51,7 @@ const MOBILE_EXTRA = [PRIMARY[4], ...SECONDARY];
 const SYNC_META: Record<SyncState, { text: string; shortText: string; Icon: (p: IconProps) => React.JSX.Element }> = {
   synced: { text: 'Todo sincronizado', shortText: 'Sincronizado', Icon: CheckIcon },
   pending: { text: 'Cambios pendientes', shortText: 'Pendiente', Icon: SyncIcon },
+  error: { text: 'Error al sincronizar (reintentando)', shortText: 'Error sync', Icon: AlertIcon },
   offline: { text: 'Sin conexión (local)', shortText: 'Sin red', Icon: WifiOffIcon },
   conflict: { text: 'Hay conflictos por resolver', shortText: 'Conflictos', Icon: AlertIcon },
 };
@@ -148,7 +150,7 @@ export function Shell() {
       <aside className="side" aria-label="Navegación principal">
         <Link to="/" className="brand">
           <span className="brand__badge" aria-hidden="true">
-            <TrophyIcon size={18} />
+            <BrandCrest size={26} />
           </span>
           <span className="brand__text">
             <span className="brand__name">Hall of Fame</span>
@@ -157,8 +159,10 @@ export function Shell() {
         </Link>
 
         <nav className="side__nav">
+          <p className="side__section-label">Archivo</p>
           {PRIMARY.map((item) => renderLink(item))}
           <hr />
+          <p className="side__section-label">Comunidad</p>
           {SECONDARY.map((item) => renderLink(item))}
         </nav>
 
@@ -177,19 +181,24 @@ export function Shell() {
               <p className="side__user-name">{profile?.display_name ?? 'Entrenador'}</p>
               <p className="side__user-role">@{profile?.username ?? 'offline'}</p>
             </div>
+            <button
+              type="button"
+              className="side__logout"
+              onClick={() => void signOut()}
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión"
+            >
+              <LogOutIcon size={15} />
+            </button>
           </div>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void signOut()}>
-            <LogOutIcon size={15} />
-            <span>Cerrar sesión</span>
-          </button>
         </div>
       </aside>
 
       <div className="content">
         <header className="topbar">
-          <Link to="/" className="brand" style={{ padding: 0 }}>
-            <span className="brand__badge" aria-hidden="true">
-              <TrophyIcon size={17} />
+          <Link to="/" className="brand" style={{ padding: 0, border: 0 }}>
+            <span className="brand__badge brand__badge--sm" aria-hidden="true">
+              <BrandCrest size={22} />
             </span>
             <span className="brand__name">Hall of Fame</span>
           </Link>

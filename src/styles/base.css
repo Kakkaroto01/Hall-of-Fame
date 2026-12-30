@@ -6,7 +6,13 @@
 html, body {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 75% 42% at 62% -8%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 68%),
+    radial-gradient(ellipse 68% 48% at 96% 100%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 66%),
+    var(--bg-pattern);
+  background-size: 100% 100%, 100% 100%, var(--bg-pattern-size);
+  background-attachment: fixed;
   color: var(--fg);
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -15,19 +21,21 @@ html, body {
 }
 
 h1, h2, h3, h4 {
+  font-family: var(--font-display);
   color: var(--fg);
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
 }
 
 h1 {
-  font-size: clamp(1.5rem, 2.4vw, 1.95rem);
+  font-size: clamp(1.55rem, 2.5vw, 2.1rem);
   font-weight: 800;
   margin: 0;
+  text-wrap: balance;
 }
 
 h2 {
-  font-size: 1.15rem;
+  font-size: 1.18rem;
   font-weight: 700;
   margin: 0;
 }
@@ -54,26 +62,34 @@ img {
   font-variant-numeric: tabular-nums;
 }
 
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.015em;
+}
+
 .muted {
   color: var(--soft);
 }
 
 .small {
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .note {
   color: var(--soft);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .splash {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   margin: 0;
   color: var(--soft);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .sr-only {
@@ -99,5 +115,8 @@ img {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

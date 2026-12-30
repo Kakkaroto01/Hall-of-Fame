@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useAuth } from '../auth/AuthProvider';
 import { db, saveRow } from '../db/local';
+import { cleanForRtdb, getFirebaseRtdb, rtdbRef, rtdbSet } from '../lib/firebase';
 import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { changedPatch, entryToValues, valuesToPatch, type EntryValues } from '../domain/entryValues';
 import { EntryForm } from '../ui/EntryForm';
@@ -13,6 +15,7 @@ import { EmptyState } from '../ui/EmptyState';
 export function EditEntry() {
   const { id: lockeId = '', entryId = '' } = useParams<{ id: string; entryId: string }>();
   const navigate = useNavigate();
+  const { session } = useAuth();
   const { names, forms, formsById, gameLabelOf, speciesNameOf } = useCatalogMaps();
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +70,26 @@ export function EditEntry() {
     };
     const patch = changedPatch(entry, next);
     if (Object.keys(patch).length > 0) {
-      await saveRow('pokemon_entry', entryId, patch);
+      const nextVersion = (typeof entry.version === 'number' ? entry.version : 1) + 1;
+      await saveRow('pokemon_entry', entryId, { ...patch, version: nextVersion });
+      const isEvolution = Boolean(patch.form_id && patch.form_id !== entry.form_id);
+      const now = new Date().toISOString();
+      const verRow = {
+        id: `${entryId}:${nextVersion}`,
+        entry_id: entryId,
+        seq: nextVersion,
+        event: (isEvolution ? 'evolved' : 'edited') as 'evolved' | 'edited',
+        form_id: selectedFormId,
+        snapshot: { ...next, version: nextVersion },
+        created_at: now,
+      };
+      await db.entry_version.put(verRow);
+      if (session?.uid) {
+        void rtdbSet(
+          rtdbRef(getFirebaseRtdb(), `hof/entry_version/${session.uid}/${entryId}/${nextVersion}`),
+          cleanForRtdb(verRow),
+        ).catch(() => undefined);
+      }
     }
     navigate(`/lockes/${lockeId}/pokemon/${entryId}`);
   };

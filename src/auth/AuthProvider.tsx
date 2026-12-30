@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   getFirebaseAuth,
   getFirebaseRtdb,
@@ -10,6 +10,8 @@ import {
   signOut,
   type FirebaseUser,
 } from '../lib/firebase';
+import { clearUserLocalData } from '../db/local';
+import { stopPull } from '../sync/engine';
 
 export interface Profile {
   id: string;
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const lastUidRef = useRef<string | null>(null);
 
   const loadProfile = useCallback(async (user: FirebaseUser | null) => {
     if (!user) {
@@ -107,6 +110,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const auth = getFirebaseAuth();
     const unsub = onAuthStateChanged(auth, async (user: FirebaseUser | null) => {
+      const prevUid = lastUidRef.current;
+      const nextUid = user?.uid ?? null;
+      if (prevUid !== null && prevUid !== nextUid) {
+        stopPull();
+        await clearUserLocalData().catch(() => undefined);
+      }
+      lastUidRef.current = nextUid;
       setSession(user);
       if (user) {
         await loadProfile(user);
@@ -124,7 +134,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     refreshProfile: () => loadProfile(session),
     signOut: async () => {
+      stopPull();
       await signOut(getFirebaseAuth());
+      await clearUserLocalData().catch(() => undefined);
       setProfile(null);
     },
   }), [loading, session, profile, loadProfile]);

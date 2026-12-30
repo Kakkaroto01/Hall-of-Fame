@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { db, saveRow, type GameVersionRow } from '../db/local';
 import { loadCarouselGames } from '../catalog/remote';
@@ -10,8 +10,11 @@ export function NewLocke() {
   const { session } = useAuth();
   const me = session?.uid ?? null;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const preselectedGameId = searchParams.get('game');
 
   const [games, setGames] = useState<CarouselGame[]>([]);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(preselectedGameId);
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [versions, setVersions] = useState<GameVersionRow[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
@@ -25,12 +28,22 @@ export function NewLocke() {
     loadCarouselGames().then((loaded) => {
       setGames(loaded);
       if (loaded.length > 0) {
-        setSelectedGameId((cur) => cur ?? loaded[0].id);
+        const picked =
+          loaded.find((g) => g.id === preselectedGameId || g.gameId === preselectedGameId) ?? loaded[0];
+        setSelectedItemId(picked.id);
+        setSelectedGameId(picked.gameId ?? picked.id);
+        if (picked.versionId) setSelectedVersionId(picked.versionId);
       }
     });
-  }, []);
+  }, [preselectedGameId]);
 
-  const currentGame = games.find((g) => g.id === selectedGameId);
+  const currentGame = games.find((g) => g.id === selectedItemId);
+
+  const selectCarouselItem = (g: CarouselGame) => {
+    setSelectedItemId(g.id);
+    setSelectedGameId(g.gameId ?? g.id);
+    if (g.versionId) setSelectedVersionId(g.versionId);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -110,9 +123,9 @@ export function NewLocke() {
           <h2>1. Elige el juego</h2>
           <GameCarousel
             games={games}
-            selectedId={selectedGameId ?? undefined}
-            onSelect={(g) => setSelectedGameId(g.id)}
-            onOpen={(g) => setSelectedGameId(g.id)}
+            selectedId={selectedItemId ?? undefined}
+            onSelect={selectCarouselItem}
+            onOpen={selectCarouselItem}
             openLabel={(name) => `Seleccionar ${name}`}
           />
         </div>

@@ -15,6 +15,7 @@ const EXPORT_TABLES = [
   { key: 'file_asset', label: 'Archivos de partida' },
   { key: 'evidence', label: 'Evidencias' },
   { key: 'league_team_member', label: 'Equipos de la Liga' },
+  { key: 'stage_snapshot', label: 'Etapas guardadas' },
   { key: 'friendship', label: 'Amistades' },
   { key: 'profile_cache', label: 'Perfiles cacheados' },
   { key: 'entry_version', label: 'Historial de versiones' },

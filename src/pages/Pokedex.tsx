@@ -5,6 +5,7 @@ import { db, type FormRow, type SpeciesRow } from '../db/local';
 import { loadNames, type NameTables } from '../catalog/names';
 import { DISPLAY_LANG } from '../config';
 import { spriteCandidates } from '../catalog/sprites';
+import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { useSprite } from '../ui/useSprite';
 import { TYPE_NAME_ES } from '../ui/typeStyle';
 import { TypeBadge } from '../ui/TypeBadge';
@@ -25,12 +26,23 @@ function inferGen(id: number): number {
   return 9;
 }
 
+function speciesIdFromFormId(formId: unknown): number | null {
+  if (typeof formId !== 'string' || !formId) return null;
+  const raw = formId.split(':')[0];
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 function PokedexCard({
   species,
   forms,
+  ownedLockes,
+  ownedCount,
 }: {
   species: SpeciesRow;
   forms: FormRow[];
+  ownedLockes: number;
+  ownedCount: number;
 }) {
   const baseForm = forms.find((f) => f.form_key === 'base') ?? forms[0];
   const pokeapiId = baseForm?.pokeapi_id ?? species.id;
@@ -38,27 +50,31 @@ function PokedexCard({
     () => spriteCandidates({ pokeapiId, set: 'home', shiny: false }),
     [pokeapiId],
   );
-  const { url } = useSprite(candidates);
+  const { url, onError } = useSprite(candidates);
   const types = [baseForm?.type1, baseForm?.type2].filter((t): t is string => Boolean(t));
 
   return (
-    <Link to={`/pokedex/${species.id}`} className="dex-card">
+    <Link to={`/pokedex/${species.id}`} className="dex-card" data-owned={ownedCount > 0}>
       <div className="dex-card__head">
-        <span>#{String(species.id).padStart(4, '0')}</span>
+        <span className="dex-card__num">#{String(species.id).padStart(4, '0')}</span>
         <span>Gen {species.generation}</span>
       </div>
       <div className="dex-card__sprite">
         {url ? (
-          <img src={url} alt={species.name} loading="lazy" />
+          <img src={url} alt={species.name} loading="lazy" decoding="async" onError={onError} />
         ) : (
           <span className="muted small">#{species.id}</span>
         )}
       </div>
       <div>
         <p className="dex-card__name">{species.name}</p>
-        {forms.length > 1 && (
+        {ownedCount > 0 ? (
+          <p className="small" style={{ color: 'var(--gold-ink)', fontWeight: 700, marginTop: 2 }}>
+            {ownedCount} en {ownedLockes} {ownedLockes === 1 ? 'locke' : 'lockes'}
+          </p>
+        ) : forms.length > 1 ? (
           <p className="muted small">{forms.length} formas</p>
-        )}
+        ) : null}
       </div>
       {types.length > 0 && (
         <div className="dex-card__types">
@@ -70,9 +86,11 @@ function PokedexCard({
 }
 
 export function Pokedex() {
+  const { resolveForm } = useCatalogMaps();
   const [names, setNames] = useState<NameTables | null>(null);
   const [filterGeneration, setFilterGeneration] = useState<number | null>(null);
   const [filterType, setFilterType] = useState<string>('');
+  const [onlyMine, setOnlyMine] = useState(false);
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
 
@@ -81,8 +99,14 @@ export function Pokedex() {
   }, []);
 
   const catalog = useLiveQuery(async () => {
-    const [species, forms] = await Promise.all([db.species.toArray(), db.form.toArray()]);
-    return { species, forms };
+    const [species, forms, entries, snapshots, lockes] = await Promise.all([
+      db.species.toArray(),
+      db.form.toArray(),
+      db.pokemon_entry.filter((e) => !e.deleted_at).toArray(),
+      db.stage_snapshot.toArray(),
+      db.locke.filter((l) => !l.deleted_at).toArray(),
+    ]);
+    return { species, forms, entries, snapshots, lockes };
   }, []);
 
   const speciesList = useMemo<SpeciesRow[]>(() => {
@@ -112,6 +136,35 @@ export function Pokedex() {
     return map;
   }, [catalog?.forms]);
 
+  const ownedBySpecies = useMemo(() => {
+    const map = new Map<number, { count: number; lockes: Set<string>; seenIds: Set<string> }>();
+    const liveLockeIds = new Set((catalog?.lockes ?? []).map((l) => l.id));
+
+    const register = (sid: number | null, entryId: string, lockeId: string) => {
+      if (!sid || sid <= 0 || !liveLockeIds.has(lockeId)) return;
+      const cur = map.get(sid) ?? { count: 0, lockes: new Set<string>(), seenIds: new Set<string>() };
+      const uniqueKey = `${lockeId}:${entryId}`;
+      if (!cur.seenIds.has(uniqueKey)) {
+        cur.seenIds.add(uniqueKey);
+        cur.count += 1;
+      }
+      cur.lockes.add(lockeId);
+      map.set(sid, cur);
+    };
+
+    for (const e of catalog?.entries ?? []) {
+      const sid = resolveForm(e.form_id as string | undefined, e)?.species_id ?? speciesIdFromFormId(e.form_id);
+      register(sid, String(e.id), String(e.locke_id ?? ''));
+    }
+    for (const s of catalog?.snapshots ?? []) {
+      for (const m of s.team ?? []) {
+        const sid = resolveForm(m.form_id as string | undefined, m)?.species_id ?? speciesIdFromFormId(m.form_id);
+        register(sid, String(m.id ?? ''), String(s.locke_id ?? ''));
+      }
+    }
+    return map;
+  }, [catalog?.entries, catalog?.snapshots, catalog?.lockes, resolveForm]);
+
   const generations = useMemo(
     () => Array.from(new Set(speciesList.map((s) => s.generation).filter(Boolean))).sort((a, b) => a - b),
     [speciesList],
@@ -120,6 +173,7 @@ export function Pokedex() {
   const filteredSpecies = useMemo(() => {
     const q = search.trim().toLowerCase();
     return speciesList.filter((s) => {
+      if (onlyMine && !ownedBySpecies.has(s.id)) return false;
       if (filterGeneration !== null && s.generation !== filterGeneration) return false;
       if (q && !s.name.toLowerCase().includes(q) && !String(s.id).includes(q.replace(/^#/, ''))) {
         return false;
@@ -130,7 +184,7 @@ export function Pokedex() {
       }
       return true;
     });
-  }, [speciesList, filterGeneration, filterType, search, formsBySpecies]);
+  }, [speciesList, onlyMine, ownedBySpecies, filterGeneration, filterType, search, formsBySpecies]);
 
   const shown = filteredSpecies.slice(0, limit);
 
@@ -140,8 +194,20 @@ export function Pokedex() {
         <div className="page__title-group">
           <h1>Pokédex</h1>
           <p className="page__lead">
-            Explora especies, generaciones y formas disponibles para tus lockes.
+            Explora especies y consulta todas tus capturas de una misma especie a través de cada locke y generación.
           </p>
+        </div>
+        <div className="page__actions">
+          <button
+            type="button"
+            className={onlyMine ? 'btn btn--gold' : 'btn btn--secondary'}
+            onClick={() => {
+              setOnlyMine((v) => !v);
+              setLimit(PAGE_SIZE);
+            }}
+          >
+            {onlyMine ? `Mis especies (${ownedBySpecies.size})` : `Solo mis Pokémon (${ownedBySpecies.size})`}
+          </button>
         </div>
       </div>
 
@@ -203,7 +269,7 @@ export function Pokedex() {
           title="No se encontraron especies"
           description="Prueba con otro nombre, número de Pokédex o limpia los filtros activos."
           action={
-            (search || filterGeneration !== null || filterType) ? (
+            (search || filterGeneration !== null || filterType || onlyMine) ? (
               <button
                 type="button"
                 className="btn btn--secondary"
@@ -211,6 +277,7 @@ export function Pokedex() {
                   setSearch('');
                   setFilterGeneration(null);
                   setFilterType('');
+                  setOnlyMine(false);
                 }}
               >
                 Limpiar filtros
@@ -221,13 +288,18 @@ export function Pokedex() {
       ) : (
         <>
           <div className="pokedex-grid">
-            {shown.map((s) => (
-              <PokedexCard
-                key={s.id}
-                species={s}
-                forms={formsBySpecies.get(s.id) ?? []}
-              />
-            ))}
+            {shown.map((s) => {
+              const owned = ownedBySpecies.get(s.id);
+              return (
+                <PokedexCard
+                  key={s.id}
+                  species={s}
+                  forms={formsBySpecies.get(s.id) ?? []}
+                  ownedCount={owned?.count ?? 0}
+                  ownedLockes={owned?.lockes.size ?? 0}
+                />
+              );
+            })}
           </div>
           {shown.length < filteredSpecies.length && (
             <div className="actions" style={{ justifyContent: 'center' }}>

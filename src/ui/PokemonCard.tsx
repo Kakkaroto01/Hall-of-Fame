@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import type { StatBlock } from '../import/types';
 import { animatedUrl, spriteCandidates, type SpriteSet } from '../catalog/sprites';
 import { Medal } from './Medal';
-import { SyncIcon } from './Icons';
+import { SparkleDotIcon, SyncIcon } from './Icons';
+import { TypeIcon } from './TypeIcon';
 import { darkTintFor, pastelFor, TYPE_NAME_ES, typeSolidFor } from './typeStyle';
 import { useSprite } from './useSprite';
 import './card.css';
@@ -44,26 +45,49 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
   data: CardData; spriteBase?: string; startFlipped?: boolean; detailHref?: string;
 }) {
   const [flipped, setFlipped] = useState(startFlipped);
-  const [playing, setPlaying] = useState(0); // >0: reproduciendo animación (clave para reiniciar el GIF)
+  const [playing, setPlaying] = useState(0);
+  const cardRef = useRef<HTMLElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
   const front = useRef<HTMLElement>(null);
   const back = useRef<HTMLElement>(null);
 
-  // La cara oculta no debe recibir foco ni lectores de pantalla (inert por efecto: vale en React 18 y 19).
   useEffect(() => {
     front.current?.toggleAttribute('inert', flipped);
     back.current?.toggleAttribute('inert', !flipped);
   }, [flipped]);
 
   const candidates = spriteCandidates({ pokeapiId: data.pokeapiId, set: data.spriteSet, shiny: data.shiny, base: spriteBase });
-  const { url, loading } = useSprite(candidates, data.spriteUrl);
-  const anim = data.spriteUrl ? null : animatedUrl({ pokeapiId: data.pokeapiId, shiny: data.shiny, base: spriteBase });
+  const { url, loading, onError: onStaticError } = useSprite(candidates, data.spriteUrl);
+  const anim = data.spriteUrl ? null : animatedUrl({ pokeapiId: data.pokeapiId, set: data.spriteSet, shiny: data.shiny, base: spriteBase });
 
   useEffect(() => {
     if (!playing) return;
     const t = setTimeout(() => setPlaying(0), 2800);
     return () => clearTimeout(t);
   }, [playing]);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse' || flipped) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+    el.style.setProperty('--rx', `${((0.5 - py) * 6).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${((px - 0.5) * 6).toFixed(2)}deg`);
+    el.dataset.hovering = 'true';
+  };
+
+  const handlePointerLeave = () => {
+    const el = cardRef.current;
+    if (!el) return;
+    el.dataset.hovering = 'false';
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
+  };
 
   const title = data.nickname || data.speciesName;
   const showSpecies = data.nickname
@@ -75,6 +99,8 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
   const onSprite = () => (anim ? setPlaying((n) => n + 1) : zoom.current?.showModal());
   const shown = playing && anim ? anim : url;
   const pixelated = data.spriteSet !== 'home' && data.spriteSet !== 'x-y';
+  const hasMvp = data.awards.some((a) => a.key === 'league_mvp' || a.key === 'game_mvp' || a.key === 'series_mvp');
+  const isFoil = data.shiny || hasMvp;
 
   const cardStyle = {
     ['--tint' as string]: pastelFor(data.types[0]),
@@ -84,17 +110,27 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
 
   return (
     <article
+      ref={cardRef}
       className="hof-card"
       data-flipped={flipped}
       data-dead={data.dead}
       data-shiny={data.shiny}
+      data-foil={isFoil}
+      data-hovering="false"
       style={cardStyle}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       aria-label={`Ficha de ${title}`}
     >
       <div className="hof-card__inner">
         {/* ---------- Cara principal ---------- */}
         <section ref={front} className="hof-face hof-face--front" aria-hidden={flipped}>
           <div className="hof-stage">
+            <svg className="hof-stage__watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <circle cx="60" cy="60" r="46" stroke="currentColor" strokeWidth="6" />
+              <path d="M14 60h30m32 0h30" stroke="currentColor" strokeWidth="6" />
+              <circle cx="60" cy="60" r="14" stroke="currentColor" strokeWidth="6" />
+            </svg>
             <button
               type="button"
               className="hof-sprite"
@@ -103,11 +139,16 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
             >
               {shown ? (
                 <img
-                  key={playing}
+                  key={`${playing}-${shown}`}
                   src={shown}
                   alt={`Sprite de ${data.speciesName}${data.shiny ? ' variocolor' : ''}`}
-                  data-pixelated={pixelated}
-                  onError={() => setPlaying(0)}
+                  data-pixelated={pixelated && !(playing && anim)}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => {
+                    if (playing && anim) setPlaying(0);
+                    else onStaticError();
+                  }}
                 />
               ) : (
                 <span className="hof-sprite__empty">{loading ? 'Cargando…' : data.speciesName}</span>
@@ -116,39 +157,43 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
             {data.dead && <span className="hof-ribbon">Caído</span>}
             {data.shiny && (
               <span className="hof-shiny">
-                <Medal medalKey="locke_god" label="Variocolor" size={14} />
-                Variocolor
+                <SparkleDotIcon size={12} />
+                <span>Shiny</span>
               </span>
             )}
           </div>
+
           <header className="hof-id">
-            <h3>
-              {title}
-              {g && <span className="hof-gender" aria-label={gLabel}>{g}</span>}
-            </h3>
-            {showSpecies && <p className="hof-species">{showSpecies}</p>}
-            <div className="hof-meta">
-              {data.level !== null && <span className="hof-level">Nv. {data.level}</span>}
-              <ul className="hof-types" aria-label="Tipos">
-                {data.types.filter(Boolean).map((t) => (
-                  <li key={t} className="hof-type" style={{ ['--dot' as string]: typeSolidFor(t) }}>
-                    {TYPE_NAME_ES[t!] ?? t}
-                  </li>
-                ))}
-              </ul>
+            <div className="hof-id__top">
+              <h3>
+                {title}
+                {g && <span className="hof-gender" aria-label={gLabel}>{g}</span>}
+              </h3>
+              {data.level !== null && <span className="hof-level num">NV. {data.level}</span>}
             </div>
+            {showSpecies && <p className="hof-species">{showSpecies}</p>}
+            <ul className="hof-types" aria-label="Tipos">
+              {data.types.filter(Boolean).map((t) => (
+                <li key={t} className="hof-type" style={{ ['--dot' as string]: typeSolidFor(t) }}>
+                  <TypeIcon type={t!} size={14} />
+                  <span>{TYPE_NAME_ES[t!] ?? t}</span>
+                </li>
+              ))}
+            </ul>
           </header>
+
           <ul className="hof-medals" aria-label="Reconocimientos">
-            {data.awards.length === 0 && <li className="hof-none">Sin reconocimientos</li>}
+            {data.awards.length === 0 && <li className="hof-none">Sin cintas otorgadas</li>}
             {data.awards.map((a, i) => (
-              <li key={a.key + i}><Medal medalKey={a.key} label={a.label} /></li>
+              <li key={a.key + i}><Medal medalKey={a.key} label={a.label} size={26} /></li>
             ))}
           </ul>
+
           <div className="hof-card__foot">
             {detailHref ? (
               <>
                 <Link to={detailHref} className="hof-flip hof-flip--main">
-                  Ver detalles
+                  Ver ficha HOME
                 </Link>
                 <button
                   type="button"
@@ -167,11 +212,16 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
               </button>
             )}
           </div>
+          <span className="hof-glare" aria-hidden="true" />
         </section>
 
         {/* ---------- Cara posterior ---------- */}
         <section ref={back} className="hof-face hof-face--back" aria-hidden={!flipped}>
-          <h3 className="hof-back-title">{title}</h3>
+          <div className="hof-back-head">
+            <h3 className="hof-back-title">{title}</h3>
+            {data.level !== null && <span className="hof-level num">NV. {data.level}</span>}
+          </div>
+
           {(data.nature || data.ability || data.heldItem) && (
             <dl className="hof-facts">
               {data.nature && (<><dt>Naturaleza</dt><dd>{data.nature}</dd></>)}
@@ -179,6 +229,7 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
               {data.heldItem && (<><dt>Objeto</dt><dd>{data.heldItem}</dd></>)}
             </dl>
           )}
+
           {data.stats ? (
             <table className="hof-stats">
               <caption className="hof-sr">Estadísticas</caption>
@@ -191,10 +242,10 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
                     <th scope="row">{label}</th>
                     <td>
                       <span className="hof-bar" style={{ ['--v' as string]: Math.min(1, data.stats![key] / 300) }} />
-                      {data.stats![key]}
+                      <span className="hof-bar-val num">{data.stats![key]}</span>
                     </td>
-                    <td>{data.ivs?.[key] ?? '–'}</td>
-                    <td>{data.evs?.[key] ?? '–'}</td>
+                    <td className="num">{data.ivs?.[key] ?? '–'}</td>
+                    <td className="num">{data.evs?.[key] ?? '–'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -202,11 +253,13 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
           ) : (
             <p className="hof-note">Este archivo no incluye estadísticas finales.</p>
           )}
+
           {data.moves.length > 0 && (
             <ul className="hof-moves" aria-label="Movimientos">
               {data.moves.map((m) => <li key={m}>{m}</li>)}
             </ul>
           )}
+
           {data.awards.some((a) => a.note) && (
             <ul className="hof-why" aria-label="Por qué obtuvo cada reconocimiento">
               {data.awards.filter((a) => a.note).map((a, i) => (
@@ -214,11 +267,13 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
               ))}
             </ul>
           )}
+
           {data.dead && data.deathNote && (
             <p className="hof-note"><strong>Caído:</strong> {data.deathNote}</p>
           )}
+
           <button type="button" className="hof-flip" aria-pressed={flipped} onClick={() => setFlipped(false)}>
-            Volver
+            Volver al frente
           </button>
         </section>
       </div>

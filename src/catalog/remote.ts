@@ -1,6 +1,7 @@
 import { getFirebaseRtdb, rtdbGet, rtdbRef } from '../lib/firebase';
 import { db, type FormRow, type SpeciesRow } from '../db/local';
 import type { CarouselGame } from '../ui/GameCarousel';
+import { buildEditionCarouselItems, ensureOfficialGames } from './officialGames';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -33,29 +34,16 @@ export async function pullCatalogIfStale(force = false): Promise<void> {
   });
 }
 
-/** Juegos listos para el carrusel, en el orden del catálogo. */
+/** Juegos y portadas listos para el carrusel, en el orden del catálogo. */
 export async function loadCarouselGames(): Promise<CarouselGame[]> {
+  await ensureOfficialGames();
   const [groups, games, versions] = await Promise.all([
     db.game_group.toArray(),
     db.game.toArray(),
     db.game_version.toArray(),
   ]);
   const groupById = new Map(groups.map((g) => [g.id, g]));
-  const rank = (g: { group_id: string | null }) => groupById.get(g.group_id ?? '')?.sort_order ?? 9999;
-  return games
-    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'es'))
-    .map((g) => ({
-      id: g.id,
-      name: g.name,
-      kind: g.kind,
-      coverUrl: g.cover_url,
-      groupName: groupById.get(g.group_id ?? '')?.name ?? 'Hackroms y fangames',
-      accent: groupById.get(g.group_id ?? '')?.theme?.accent ?? '#546e7a',
-      versions: versions
-        .filter((v: any) => v.game_id === g.id)
-        .sort((a: any, b: any) => a.sort_order - b.sort_order)
-        .map((v: any) => v.label),
-    }));
+  return buildEditionCarouselItems(games, versions, groupById);
 }
 
 /** Copia especies y formas (≈1 000 y 1 200 filas) para importar y mostrar fichas sin conexión. */

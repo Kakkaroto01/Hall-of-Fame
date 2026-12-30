@@ -23,6 +23,7 @@ export interface OutboxOp {
   patch: Record<string, unknown>;
   status: 'pending' | 'conflict' | 'error';
   error?: string;
+  attempts?: number;
   createdAt: number;
 }
 
@@ -155,12 +156,32 @@ export async function saveRow(
 export const softDelete = (table: SyncTable, id: string) =>
   saveRow(table, id, { deleted_at: new Date().toISOString() });
 
-export type SyncState = 'offline' | 'conflict' | 'pending' | 'synced';
+export type SyncState = 'offline' | 'conflict' | 'error' | 'pending' | 'synced';
 export async function syncState(): Promise<SyncState> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
   if ((await db.conflicts.where('status').equals('open').count()) > 0) return 'conflict';
+  if ((await db.outbox.where('status').equals('error').count()) > 0) return 'error';
   if ((await db.outbox.where('status').equals('pending').count()) > 0) return 'pending';
   return 'synced';
+}
+
+/** Limpia todas las tablas dependientes de usuario al cerrar sesión o cambiar de cuenta. */
+export async function clearUserLocalData(): Promise<void> {
+  await Promise.all([
+    db.locke.clear(),
+    db.pokemon_entry.clear(),
+    db.award.clear(),
+    db.pvp_match.clear(),
+    db.category.clear(),
+    db.file_asset.clear(),
+    db.evidence.clear(),
+    db.entry_version.clear(),
+    db.stage_snapshot.clear(),
+    db.league_team_member.clear(),
+    db.friendship.clear(),
+    db.outbox.clear(),
+    db.conflicts.clear(),
+  ]);
 }
 
 /** Equipo de la Liga: no tiene `id` ni versión; se identifica por (locke, ficha). */

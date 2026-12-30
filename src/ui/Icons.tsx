@@ -1,4 +1,4 @@
-import type { ReactNode, SVGProps } from 'react';
+import { useId, type ReactNode, type SVGProps } from 'react';
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number;
@@ -377,5 +377,46 @@ export function PlayIcon(props: IconProps) {
     <IconBase {...props}>
       <polygon points="6 3 20 12 6 21 6 3" />
     </IconBase>
+  );
+}
+
+export function BrandCrest({ size = 24 }: { size?: number }) {
+  const uid = useId().replace(/:/g, '');
+  const gId = `hof-crest-g-${uid}`;
+  const tId = `hof-crest-t-${uid}`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true" className="hof-icon">
+      <defs>
+        <linearGradient id={gId} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FCE49C" />
+          <stop offset="52%" stopColor="#E6B24A" />
+          <stop offset="100%" stopColor="#B87A14" />
+        </linearGradient>
+        <linearGradient id={tId} x1="22" y1="22" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#5FE6D3" />
+          <stop offset="100%" stopColor="#0A7C6E" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="34" r="19" stroke={`url(#${gId})`} strokeWidth="3.5" />
+      <path d="M13 34h12m14 0h12" stroke={`url(#${gId})`} strokeWidth="3.5" strokeLinecap="round" />
+      <circle cx="32" cy="34" r="6.5" fill="#0B111B" stroke={`url(#${gId})`} strokeWidth="3" />
+      <path d="M32 29.2l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill={`url(#${tId})`} />
+      <path d="M22 14.5l4.2 3.8L32 10.5l5.8 7.8 4.2-3.8-2.4 9H24.4l-2.4-9z" fill={`url(#${gId})`} transform="translate(0 -2)" />
+    </svg>
+  );
+}
+
+export function SparkleDotIcon(props: IconProps) {
+  return (
+    <svg
+      width={props.size ?? 14}
+      height={props.size ?? 14}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={props.className ? `hof-icon ${props.className}` : 'hof-icon'}
+    >
+      <path d="M12 2l2.3 6.7L21 11l-6.7 2.3L12 20l-2.3-6.7L3 11l6.7-2.3L12 2z" />
+    </svg>
   );
 }

@@ -13,9 +13,9 @@ function RankSprite({ pokeapiId, shiny, alt }: { pokeapiId: number; shiny: boole
     () => spriteCandidates({ pokeapiId, set: 'home', shiny }),
     [pokeapiId, shiny],
   );
-  const { url } = useSprite(candidates);
+  const { url, onError } = useSprite(candidates);
   return url ? (
-    <img src={url} alt={alt} className="podium__sprite" />
+    <img src={url} alt={alt} className="podium__sprite" onError={onError} loading="lazy" decoding="async" />
   ) : (
     <div className="dex-card__sprite" style={{ width: 84, height: 84 }}>
       <span className="muted small">?</span>
@@ -89,36 +89,39 @@ export function Rankings() {
         />
       ) : (
         <>
-          <div className="podium">
-            {podium.map((item, idx) => {
-              const rank = idx + 1;
-              const label = (item.entry.nickname as string | null) || item.speciesName;
-              return (
-                <Link
-                  key={item.entry.id}
-                  to={`/lockes/${item.entry.locke_id}/pokemon/${item.entry.id}`}
-                  className="podium__card"
-                  data-rank={rank}
-                >
-                  <span className="podium__rank">
-                    {rank === 1 && <CrownIcon size={13} style={{ marginRight: 4 }} />}
-                    #{rank}
-                  </span>
-                  <RankSprite
-                    pokeapiId={item.form?.pokeapi_id ?? 0}
-                    shiny={Boolean(item.entry.is_shiny)}
-                    alt={item.speciesName}
-                  />
-                  <div>
-                    <h3>{label}</h3>
-                    <p className="muted small">
-                      {item.speciesName} · {item.lockeTitle}
-                    </p>
+          <div className="podium-arena">
+            <div className="podium">
+              {podium.map((item, idx) => {
+                const rank = idx + 1;
+                const label = (item.entry.nickname as string | null) || item.speciesName;
+                return (
+                  <div key={item.entry.id} className="podium__slot" data-rank={rank}>
+                    <Link
+                      to={`/lockes/${item.entry.locke_id}/pokemon/${item.entry.id}`}
+                      className="podium__card"
+                      data-rank={rank}
+                    >
+                      <span className="podium__rank">
+                        {rank === 1 && <CrownIcon size={14} />}
+                        #{rank}
+                      </span>
+                      <RankSprite
+                        pokeapiId={item.form?.pokeapi_id ?? 0}
+                        shiny={Boolean(item.entry.is_shiny)}
+                        alt={item.speciesName}
+                      />
+                      <div>
+                        <h3>{label}</h3>
+                        <p className="muted small">
+                          {item.speciesName} · {item.lockeTitle}
+                        </p>
+                      </div>
+                      <span className="podium__pts">{item.points} pts</span>
+                    </Link>
                   </div>
-                  <span className="pill pill--gold">{item.points} pts</span>
-                </Link>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
           {rest.length > 0 && (

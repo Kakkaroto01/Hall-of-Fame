@@ -1,60 +1,152 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/local';
-import { spriteCandidates, type SpriteSet } from '../catalog/sprites';
+import { db, type LocalRow } from '../db/local';
+import { loadNames, type NameTables } from '../catalog/names';
+import { resolveMoveInfo } from '../catalog/moves';
+import { hallAnimatedCandidates, type SpriteSet } from '../catalog/sprites';
 import { useAwards } from '../domain/useAwards';
 import { useCatalogMaps } from '../domain/useCatalogMaps';
+import { stageOrderIndex } from '../domain/stages';
 import { RESULT_OPTIONS, STATUS_LABEL, type LockeStatus } from '../domain/locke';
 import { PokemonCard } from '../ui/PokemonCard';
 import { useSprite } from '../ui/useSprite';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { EmptyState } from '../ui/EmptyState';
-import { CrownIcon, PlayIcon, SkullIcon, TrophyIcon } from '../ui/Icons';
+import { TypeBadge } from '../ui/TypeBadge';
+import { TypeIcon } from '../ui/TypeIcon';
+import { TYPE_NAME_ES, typeSolidFor } from '../ui/typeStyle';
+import {
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  CrownIcon,
+  PlayIcon,
+  SkullIcon,
+  SparkleDotIcon,
+  TrophyIcon,
+} from '../ui/Icons';
 
-function ParadeSprite({
+function CeremonySprite({
   pokeapiId,
   spriteSet,
+  generation,
   shiny,
   label,
+  className,
 }: {
   pokeapiId: number;
   spriteSet: SpriteSet;
+  generation: number | null;
   shiny: boolean;
   label: string;
+  className?: string;
 }) {
-  const candidates = spriteCandidates({ pokeapiId, set: spriteSet, shiny });
-  const { url } = useSprite(candidates);
+  const { urls, pixelated } = useMemo(
+    () => hallAnimatedCandidates({ pokeapiId, set: spriteSet, generation, shiny }),
+    [pokeapiId, spriteSet, generation, shiny],
+  );
+  const { url, onError } = useSprite(urls);
   if (!url) return <div className="parade__ph">{label.slice(0, 2).toUpperCase()}</div>;
-  return <img src={url} alt={label} />;
+  return (
+    <img
+      src={url}
+      alt={label}
+      className={className}
+      data-pixelated={pixelated && !url.includes('/other/showdown/') && !url.includes('/other/home/')}
+      onError={onError}
+    />
+  );
 }
 
 export function HallOfFame() {
   const { id: lockeId = '' } = useParams<{ id: string }>();
   const [showParade, setShowParade] = useState(true);
-  const { medalsOf, members } = useAwards(lockeId);
-  const { resolveForm, gameLabelOf, speciesNameOf, cardForEntry } = useCatalogMaps();
+  const [step, setStep] = useState<number>(0);
+  const [paused, setPaused] = useState(false);
 
-  const data = useLiveQuery(async () => {
-    const [locke, entries] = await Promise.all([
-      db.locke.get(lockeId),
-      db.pokemon_entry.where('locke_id').equals(lockeId).filter((e) => !e.deleted_at).toArray(),
-    ]);
-    return { locke: locke ?? null, entries };
-  }, [lockeId]);
+  const { medalsOf, members } = useAwards(lockeId);
+  const { names: esNames, resolveForm, resolveLockeGame, speciesNameOf, cardForEntry } = useCatalogMaps();
+  const [enNames, setEnNames] = useState<NameTables | null>(null);
 
   useEffect(() => {
-    if (!showParade) return;
+    let alive = true;
+    loadNames('en').then((t) => {
+      if (alive) setEnNames(t);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const data = useLiveQuery(async () => {
+    const [locke, entries, snapshots] = await Promise.all([
+      db.locke.get(lockeId),
+      db.pokemon_entry.where('locke_id').equals(lockeId).filter((e) => !e.deleted_at).toArray(),
+      db.stage_snapshot.where('locke_id').equals(lockeId).toArray(),
+    ]);
+    const sortedSnaps = [...snapshots].sort(
+      (a, b) =>
+        stageOrderIndex(a.label) - stageOrderIndex(b.label) ||
+        String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')),
+    );
+    return { locke: locke ?? null, entries, snapshots: sortedSnaps };
+  }, [lockeId]);
+
+  const locke = data?.locke ?? null;
+  const entries = data?.entries ?? [];
+  const snapshots = data?.snapshots ?? [];
+
+  const teamIds = useMemo(() => new Set(members.map((m) => m.entry_id)), [members]);
+  const leagueTeam = useMemo(() => entries.filter((e) => teamIds.has(e.id)), [entries, teamIds]);
+
+  const paradeList: LocalRow[] = useMemo(() => {
+    if (leagueTeam.length > 0) return leagueTeam;
+    const latestSnap = snapshots[snapshots.length - 1];
+    if (latestSnap?.team && latestSnap.team.length > 0) return latestSnap.team;
+    if (latestSnap && Array.isArray(latestSnap.entry_ids) && latestSnap.entry_ids.length > 0) {
+      const matched = latestSnap.entry_ids
+        .map((eid) => entries.find((e) => e.id === eid))
+        .filter((x): x is LocalRow => Boolean(x));
+      if (matched.length > 0) return matched;
+    }
+    return entries.slice(0, 6);
+  }, [leagueTeam, snapshots, entries]);
+
+  useEffect(() => {
+    setStep(0);
+    setPaused(false);
+    setShowParade(true);
+  }, [lockeId]);
+
+  const isFinale = step >= paradeList.length;
+
+  useEffect(() => {
+    if (!showParade || paradeList.length === 0 || paused || isFinale) return;
+    const t = window.setTimeout(() => {
+      setStep((s) => Math.min(paradeList.length, s + 1));
+    }, 3400);
+    return () => window.clearTimeout(t);
+  }, [showParade, paradeList.length, paused, step, isFinale]);
+
+  useEffect(() => {
+    if (!showParade || paradeList.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowParade(false);
+      if (e.key === 'Escape') {
+        setShowParade(false);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setStep((s) => Math.min(paradeList.length, s + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setStep((s) => Math.max(0, s - 1));
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
     };
     window.addEventListener('keydown', onKey);
-    const t = window.setTimeout(() => setShowParade(false), 4500);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.clearTimeout(t);
-    };
-  }, [showParade]);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showParade, paradeList.length]);
 
   if (data === undefined) {
     return (
@@ -64,7 +156,6 @@ export function HallOfFame() {
     );
   }
 
-  const { locke, entries } = data;
   if (!locke) {
     return (
       <section className="page">
@@ -78,13 +169,9 @@ export function HallOfFame() {
     );
   }
 
-  const meta = gameLabelOf(locke.game_version_id as string | undefined);
+  const meta = resolveLockeGame(locke);
   const status = (locke.status as LockeStatus) ?? 'in_progress';
   const resultLabel = RESULT_OPTIONS.find((r) => r.result === locke.result)?.label;
-
-  const teamIds = new Set(members.map((m) => m.entry_id));
-  const leagueTeam = entries.filter((e) => teamIds.has(e.id));
-  const paradeList = leagueTeam.length > 0 ? leagueTeam : entries.slice(0, 6);
   const others = entries.filter((e) => !teamIds.has(e.id) && e.status !== 'dead');
   const fallen = entries.filter((e) => !teamIds.has(e.id) && e.status === 'dead');
 
@@ -92,47 +179,218 @@ export function HallOfFame() {
     medalsOf(entryId).some((m) => m.key === 'league_mvp' || m.key === 'game_mvp' || m.key === 'series_mvp');
 
   if (showParade && paradeList.length > 0) {
+    const activeMon = !isFinale ? paradeList[step] : null;
+    const activeForm = activeMon ? resolveForm(activeMon.form_id as string, activeMon) : undefined;
+    const activeSpecies = activeForm ? speciesNameOf(activeForm) : activeMon ? speciesNameOf(undefined, undefined) : '';
+    const activeTitle = activeMon ? (activeMon.nickname as string | null) || activeSpecies : '';
+    const activeTypes = activeForm ? [activeForm.type1, activeForm.type2].filter((t): t is string => Boolean(t)) : [];
+    const activeMoves = activeMon ? ((activeMon.moves as string[] | null) ?? []).filter(Boolean).slice(0, 4) : [];
+    const activeShiny = Boolean(activeMon?.is_shiny);
+    const activeMvp = activeMon ? isMvpOf(String(activeMon.id)) : false;
+    const activeAnim = activeMon
+      ? hallAnimatedCandidates({
+          pokeapiId: activeForm?.pokeapi_id ?? 0,
+          set: meta.spriteSet,
+          generation: meta.generation,
+          shiny: activeShiny,
+        })
+      : null;
+
     return (
-      <section className="parade" role="dialog" aria-modal="true" aria-label="Entrada al Hall of Fame">
-        <div>
+      <section className="parade" role="dialog" aria-modal="true" aria-label="Presentación del Hall of Fame">
+        <header className="parade__top">
           <p className="parade__kicker">Salón de la Fama</p>
           <h1 className="parade__title">{String(locke.title ?? 'Hall of Fame')}</h1>
-          {(meta.gameName || meta.versionLabel) && (
-            <p className="parade__sub">{[meta.gameName, meta.versionLabel].filter(Boolean).join(' · ')}</p>
+          {(meta.gameName || meta.consoleLabel) && (
+            <p className="parade__sub">
+              {[meta.gameName, meta.versionLabel, meta.consoleLabel].filter(Boolean).join(' · ')}
+            </p>
           )}
-          <ul className="parade__row">
-            {paradeList.map((e, i) => {
-              const form = resolveForm(e.form_id as string, e);
-              const label = (e.nickname as string | null) || speciesNameOf(form);
-              const mvp = isMvpOf(e.id);
-              return (
-                <li key={e.id} style={{ ['--i' as string]: String(i) }}>
-                  <ParadeSprite
-                    pokeapiId={form?.pokeapi_id ?? 0}
-                    spriteSet={meta.spriteSet}
-                    shiny={Boolean(e.is_shiny)}
-                    label={label}
-                  />
-                  <span className="parade__name">{label}</span>
-                  {mvp && (
-                    <span className="parade__mvp">
-                      <CrownIcon size={12} />
-                      <span>MVP</span>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+        </header>
+
+        {activeMon && activeAnim ? (
+          <div
+            key={`${step}-${String(activeMon.id)}`}
+            className="parade__spotlight"
+            style={{ ['--mon-tint' as string]: typeSolidFor(activeTypes[0] ?? null) }}
+          >
+            <div className="parade__spotlight-head">
+              <span className="parade__counter">
+                Campeón {step + 1} / {paradeList.length}
+              </span>
+              <span className="parade__style-tag">{activeAnim.styleLabel}</span>
+            </div>
+
+            <div className="parade__pedestal">
+              <div className="parade__ring" aria-hidden="true" />
+              <CeremonySprite
+                pokeapiId={activeForm?.pokeapi_id ?? 0}
+                spriteSet={meta.spriteSet}
+                generation={meta.generation}
+                shiny={activeShiny}
+                label={activeTitle}
+                className="parade__hero-img"
+              />
+            </div>
+
+            <div>
+              <h2 className="parade__mon-title">{activeTitle}</h2>
+              <p className="parade__mon-sub">
+                {[
+                  activeMon.nickname && activeSpecies ? activeSpecies : null,
+                  activeMon.level != null ? `Nv. ${String(activeMon.level)}` : null,
+                  activeMon.nature ? String(activeMon.nature) : null,
+                  activeMon.ability ? String(activeMon.ability) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+
+            <div className="actions" style={{ justifyContent: 'center' }}>
+              {activeTypes.map((t) => (
+                <TypeBadge key={t} type={t} />
+              ))}
+              {activeShiny && (
+                <span className="parade__mvp">
+                  <SparkleDotIcon size={12} />
+                  <span>Variocolor</span>
+                </span>
+              )}
+              {activeMvp && (
+                <span className="parade__mvp">
+                  <CrownIcon size={12} />
+                  <span>MVP</span>
+                </span>
+              )}
+            </div>
+
+            {activeMoves.length > 0 && (
+              <ul className="parade__moves" aria-label="Movimientos">
+                {activeMoves.map((mv, idx) => {
+                  const info = resolveMoveInfo(mv, esNames, enNames);
+                  const mType = info.type ?? 'normal';
+                  const mTypeEs = info.type ? (TYPE_NAME_ES[info.type] ?? info.type) : 'Normal';
+                  return (
+                    <li
+                      key={`${mv}-${idx}`}
+                      className="parade__move"
+                      style={{ ['--move-color' as string]: typeSolidFor(mType) }}
+                      title={mTypeEs}
+                    >
+                      <TypeIcon type={mType} size={16} framed={false} />
+                      <span>{mv}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div>
+            <p className="parade__sub" style={{ marginBottom: 6 }}>
+              ¡Equipo completo presentado!
+            </p>
+            <ul className="parade__row">
+              {paradeList.map((e, i) => {
+                const form = resolveForm(e.form_id as string, e);
+                const label = (e.nickname as string | null) || speciesNameOf(form);
+                const mvp = isMvpOf(String(e.id));
+                return (
+                  <li key={String(e.id)} style={{ ['--i' as string]: String(i) }}>
+                    <CeremonySprite
+                      pokeapiId={form?.pokeapi_id ?? 0}
+                      spriteSet={meta.spriteSet}
+                      generation={meta.generation}
+                      shiny={Boolean(e.is_shiny)}
+                      label={label}
+                    />
+                    <span className="parade__name">{label}</span>
+                    {mvp && (
+                      <span className="parade__mvp">
+                        <CrownIcon size={12} />
+                        <span>MVP</span>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        <footer className="parade__controls">
+          <div className="parade__dots" role="tablist" aria-label="Campeones del desfile">
+            {paradeList.map((e, i) => (
+              <button
+                key={String(e.id)}
+                type="button"
+                className="parade__dot"
+                aria-current={step === i}
+                aria-label={`Ver campeón ${i + 1}`}
+                onClick={() => {
+                  setPaused(true);
+                  setStep(i);
+                }}
+              />
+            ))}
+            <button
+              type="button"
+              className="parade__dot"
+              aria-current={isFinale}
+              aria-label="Ver foto grupal final"
+              onClick={() => {
+                setPaused(true);
+                setStep(paradeList.length);
+              }}
+            />
+          </div>
+
           <div className="actions" style={{ justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn--on-dark btn--sm"
+              disabled={step === 0}
+              onClick={() => {
+                setPaused(true);
+                setStep((s) => Math.max(0, s - 1));
+              }}
+            >
+              <ArrowLeftIcon size={14} />
+              <span>Anterior</span>
+            </button>
+            {!isFinale && (
+              <button
+                type="button"
+                className="btn btn--on-dark btn--sm"
+                onClick={() => setPaused((p) => !p)}
+              >
+                <PlayIcon size={14} />
+                <span>{paused ? 'Reanudar' : 'Pausar'}</span>
+              </button>
+            )}
+            {!isFinale && (
+              <button
+                type="button"
+                className="btn btn--on-dark btn--sm"
+                onClick={() => {
+                  setPaused(true);
+                  setStep((s) => Math.min(paradeList.length, s + 1));
+                }}
+              >
+                <span>Siguiente</span>
+                <ChevronRightIcon size={14} />
+              </button>
+            )}
             <button type="button" className="btn btn--gold" onClick={() => setShowParade(false)}>
-              Entrar a la vitrina
+              <TrophyIcon size={15} />
+              <span>Entrar a la vitrina</span>
             </button>
           </div>
-          <p className="small" style={{ color: '#94a3b8', marginTop: 10 }}>
-            Pulsa Esc para omitir la animación
+          <p className="small" style={{ color: '#94a3b8' }}>
+            Usa ← / → para cambiar de Pokémon · Espacio para pausar · Esc para entrar a la vitrina
           </p>
-        </div>
+        </footer>
       </section>
     );
   }
@@ -167,13 +425,20 @@ export function HallOfFame() {
           <div className="page__title-group">
             <div className="actions">
               <h1>{String(locke.title ?? 'Hall of Fame')}</h1>
+              {meta.gameName && (
+                <span className="game-pill" style={{ ['--game-accent' as string]: meta.accent }}>
+                  <span className="game-pill__dot" />
+                  <span>{meta.gameName}</span>
+                  {meta.generation && <span>· Gen {meta.generation}</span>}
+                </span>
+              )}
               <span className="pill" data-status={status}>{STATUS_LABEL[status] ?? status}</span>
               {resultLabel && <span className="pill pill--gold">{resultLabel}</span>}
             </div>
             <p className="muted small">
               {[
-                meta.gameName,
                 meta.versionLabel,
+                meta.consoleLabel,
                 locke.started_on ? `Inicio: ${new Date(String(locke.started_on)).toLocaleDateString('es-ES')}` : null,
                 locke.finished_on ? `Fin: ${new Date(String(locke.finished_on)).toLocaleDateString('es-ES')}` : null,
               ]
@@ -183,12 +448,20 @@ export function HallOfFame() {
           </div>
           <div className="page__actions">
             {paradeList.length > 0 && (
-              <button type="button" className="btn btn--gold btn--sm" onClick={() => setShowParade(true)}>
+              <button
+                type="button"
+                className="btn btn--gold btn--sm"
+                onClick={() => {
+                  setStep(0);
+                  setPaused(false);
+                  setShowParade(true);
+                }}
+              >
                 <PlayIcon size={14} />
-                <span>Repetir desfile</span>
+                <span>Repetir ceremonia</span>
               </button>
             )}
-            <Link to={`/lockes/${lockeId}`} className="btn btn--secondary btn--sm">
+            <Link to={`/lockes/${lockeId}`} className="btn btn--on-dark btn--sm">
               Gestionar locke
             </Link>
           </div>
@@ -214,12 +487,12 @@ export function HallOfFame() {
           {leagueTeam.length > 0 && (
             <>
               <div className="section-head">
-                <h2 className="section-title">
+                <h2 className="section-title section-title--gold">
                   <CrownIcon size={18} />
                   <span>Equipo Campeón de la Liga</span>
                 </h2>
               </div>
-              <div className="cards">{leagueTeam.map(renderCard)}</div>
+              <div className="cards cards--team">{leagueTeam.map(renderCard)}</div>
             </>
           )}
 
@@ -231,7 +504,7 @@ export function HallOfFame() {
                   <span>{leagueTeam.length > 0 ? 'Otros compañeros destacados' : 'Equipo del locke'}</span>
                 </h2>
               </div>
-              <div className="cards">{others.map(renderCard)}</div>
+              <div className={others.length <= 6 ? 'cards cards--team' : 'cards'}>{others.map(renderCard)}</div>
             </>
           )}
 

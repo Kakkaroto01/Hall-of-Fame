@@ -76,7 +76,12 @@ export const sendRequest = (me: string, other: string) =>
   act(async () => {
     const rtdb = getFirebaseRtdb();
     const id = [me, other].sort().join('_');
-    await rtdbSet(rtdbRef(rtdb, `hof/friendships/${id}`), {
+    const ref = rtdbRef(rtdb, `hof/friendships/${id}`);
+    const existing = await rtdbGet(ref);
+    if (existing.exists()) {
+      throw new Error('Friendship already exists');
+    }
+    await rtdbSet(ref, {
       id,
       requester_id: me,
       addressee_id: other,
@@ -94,9 +99,12 @@ export const acceptRequest = (id: string) =>
     });
   });
 
-export const removeFriendship = (id: string) =>
-  act(async () => {
-    if (id.startsWith('pokelocke:')) return;
+export const removeFriendship = (id: string) => {
+  if (id.startsWith('pokelocke:')) {
+    return Promise.resolve(fail('Las amistades de PokeLocke se gestionan desde la app PokeLocke.'));
+  }
+  return act(async () => {
     const rtdb = getFirebaseRtdb();
     await rtdbRemove(rtdbRef(rtdb, `hof/friendships/${id}`));
   });
+};

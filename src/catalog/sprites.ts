@@ -57,11 +57,84 @@ export function spriteCandidates(q: SpriteQuery): string[] {
   return [...new Set(urls)];
 }
 
-/** Sprite animado (Gen V): solo existe hasta la especie 649; si no hay, se usa el estático. */
-export function animatedUrl(q: Pick<SpriteQuery, 'pokeapiId' | 'shiny' | 'base'>): string | null {
-  if (!q.pokeapiId || q.pokeapiId <= 0 || q.pokeapiId > 649) return null;
+/** Sprite animado según generación del juego (Gen 5 DS animado o modelos 3D animados de Showdown para 3DS/Switch). */
+export function animatedUrl(
+  q: Pick<SpriteQuery, 'pokeapiId' | 'shiny' | 'base'> & { generation?: number | null; set?: SpriteSet },
+): string | null {
+  if (!q.pokeapiId || q.pokeapiId <= 0) return null;
   const base = q.base ?? DEFAULT_SPRITE_BASE;
-  return `${base}/versions/generation-v/black-white/animated/${q.shiny ? 'shiny/' : ''}${q.pokeapiId}.gif`;
+  const shiny = q.shiny ? 'shiny/' : '';
+  const isModern3D =
+    (q.generation != null && q.generation >= 6) ||
+    q.set === 'home' ||
+    q.set === 'x-y' ||
+    q.pokeapiId > 649;
+
+  if (isModern3D) {
+    return `${base}/other/showdown/${shiny}${q.pokeapiId}.gif`;
+  }
+  if (q.pokeapiId <= 649) {
+    return `${base}/versions/generation-v/black-white/animated/${shiny}${q.pokeapiId}.gif`;
+  }
+  return null;
+}
+
+/**
+ * Candidatos de presentación para el Hall of Fame según la generación del juego:
+ * - Gen 1–4: sprite oficial de su generación (pixel art).
+ * - Gen 5 (DS): sprite animado pixel art de Negro/Blanco.
+ * - Gen 6–9 (3DS / Switch): modelo 3D animado (Showdown GIF + fallback HOME 3D).
+ */
+export function hallAnimatedCandidates(q: {
+  pokeapiId: number;
+  set: SpriteSet;
+  generation?: number | null;
+  shiny: boolean;
+  base?: string;
+}): { urls: string[]; pixelated: boolean; styleLabel: string } {
+  const id = q.pokeapiId;
+  if (!id || id <= 0) return { urls: [], pixelated: false, styleLabel: 'Sin modelo' };
+  const base = q.base ?? DEFAULT_SPRITE_BASE;
+  const shiny = q.shiny ? 'shiny/' : '';
+  const gen = q.generation ?? (q.set === 'black-white' ? 5 : q.set === 'x-y' ? 6 : q.set === 'home' ? 7 : null);
+
+  if ((gen != null && gen >= 6) || q.set === 'home' || q.set === 'x-y') {
+    return {
+      urls: [
+        `${base}/other/showdown/${shiny}${id}.gif`,
+        `${base}/other/home/${shiny}${id}.png`,
+        `${base}/other/official-artwork/${shiny}${id}.png`,
+        `${base}/${shiny}${id}.png`,
+      ],
+      pixelated: false,
+      styleLabel: gen ? `Gen ${gen} · Modelo 3D animado` : 'Modelo 3D animado',
+    };
+  }
+
+  if (gen === 5 || q.set === 'black-white') {
+    const urls: string[] = [];
+    if (id <= 649) {
+      urls.push(`${base}/versions/generation-v/black-white/animated/${shiny}${id}.gif`);
+      urls.push(`${base}/versions/generation-v/black-white/${shiny}${id}.png`);
+    }
+    urls.push(`${base}/other/showdown/${shiny}${id}.gif`);
+    urls.push(`${base}/other/home/${shiny}${id}.png`);
+    urls.push(`${base}/${shiny}${id}.png`);
+    return {
+      urls: [...new Set(urls)],
+      pixelated: id <= 649,
+      styleLabel: 'Gen 5 (DS) · Sprite animado',
+    };
+  }
+
+  const retroSet = spriteCandidates({ pokeapiId: id, set: q.set, shiny: q.shiny, base });
+  const animatedRetro = id <= 649 ? `${base}/versions/generation-v/black-white/animated/${shiny}${id}.gif` : null;
+  const urls = [...new Set([...(retroSet.length ? retroSet : []), ...(animatedRetro ? [animatedRetro] : [])])];
+  return {
+    urls,
+    pixelated: true,
+    styleLabel: gen ? `Gen ${gen} · Sprite retro` : 'Sprite clásico',
+  };
 }
 
 /** Carga la primera URL válida (solo navegador). Devuelve null si ninguna carga. */

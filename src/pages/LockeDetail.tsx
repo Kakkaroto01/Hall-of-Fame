@@ -8,6 +8,7 @@ import { useAwards } from '../domain/useAwards';
 import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { stageOrderIndex } from '../domain/stages';
 import { downloadSaveBlob } from '../lib/saveBlob';
+import { deleteStageSnapshot, renameStageSnapshot } from '../sync/engine';
 import {
   RESULT_OPTIONS,
   resultPatch,
@@ -24,6 +25,7 @@ import {
   CameraIcon,
   CrownIcon,
   DownloadIcon,
+  EditIcon,
   FileIcon,
   LayersIcon,
   PlusIcon,
@@ -39,7 +41,7 @@ export function LockeDetail() {
   const { session } = useAuth();
   const me = session?.uid ?? null;
   const navigate = useNavigate();
-  const { gameLabelOf, cardForEntry } = useCatalogMaps();
+  const { resolveLockeGame, games, versions, groupsById, cardForEntry } = useCatalogMaps();
   const { medalsOf, members: teamMembers } = useAwards(id);
 
   const [selectedView, setSelectedView] = useState<string>('');
@@ -47,6 +49,12 @@ export function LockeDetail() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [downloadingSave, setDownloadingSave] = useState(false);
   const [busyEntry, setBusyEntry] = useState<string | null>(null);
+  const [editingGame, setEditingGame] = useState(false);
+  const [draftVersionId, setDraftVersionId] = useState('');
+  const [draftCustomGame, setDraftCustomGame] = useState('');
+  const [draftGeneration, setDraftGeneration] = useState<string>('');
+  const [savingGame, setSavingGame] = useState(false);
+  const [busyStage, setBusyStage] = useState(false);
 
   const data = useLiveQuery(async () => {
     const [locke, entries, snapshots, files] = await Promise.all([
@@ -133,11 +141,43 @@ export function LockeDetail() {
   }
 
   const isMine = locke.owner_id === me || (!locke.owner_id && Boolean(me));
-  const meta = gameLabelOf(locke.game_version_id as string | undefined);
-  const gameDisplay = meta.gameName ?? (locke.pokelocke_game as string | undefined) ?? null;
+  const meta = resolveLockeGame(locke);
+  const gameDisplay = meta.gameName ?? null;
   const status = (locke.status as LockeStatus) ?? 'in_progress';
   const visibility = (locke.visibility as Visibility) ?? 'private';
   const resultLabel = RESULT_OPTIONS.find((r) => r.result === locke.result)?.label ?? (locke.result as string | null);
+
+  const groupedVersions = games
+    .slice()
+    .sort((a, b) => (groupsById.get(a.group_id ?? '')?.sort_order ?? 999) - (groupsById.get(b.group_id ?? '')?.sort_order ?? 999))
+    .map((g) => ({
+      game: g,
+      versions: versions.filter((v) => v.game_id === g.id).sort((a, b) => a.sort_order - b.sort_order),
+    }))
+    .filter((item) => item.versions.length > 0);
+
+  const openGameEditor = () => {
+    setDraftVersionId(String(locke.game_version_id ?? ''));
+    setDraftCustomGame(String(locke.pokelocke_game ?? ''));
+    setDraftGeneration(typeof locke.game_generation === 'number' ? String(locke.game_generation) : '');
+    setEditingGame((v) => !v);
+  };
+
+  const saveGameMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingGame(true);
+    try {
+      const genNum = draftGeneration ? Number(draftGeneration) : null;
+      await saveRow('locke', id, {
+        game_version_id: draftVersionId || null,
+        pokelocke_game: draftCustomGame.trim() || null,
+        game_generation: genNum && genNum >= 1 && genNum <= 9 ? genNum : null,
+      });
+      setEditingGame(false);
+    } finally {
+      setSavingGame(false);
+    }
+  };
 
   // Por defecto mostramos la etapa cronológicamente más avanzada
   const defaultView =
@@ -170,6 +210,38 @@ export function LockeDetail() {
       setSaveError(String((err as { message?: string })?.message ?? err));
     } finally {
       setDownloadingSave(false);
+    }
+  };
+
+  const handleRenameStage = async () => {
+    if (!activeStage?.snapshotId) return;
+    const next = window.prompt('Nuevo nombre para esta etapa:', activeStage.label);
+    if (!next || !next.trim() || next.trim() === activeStage.label) return;
+    setSaveError(null);
+    setBusyStage(true);
+    try {
+      await renameStageSnapshot(activeStage.snapshotId, next.trim());
+    } catch (err: unknown) {
+      setSaveError(String((err as { message?: string })?.message ?? err));
+    } finally {
+      setBusyStage(false);
+    }
+  };
+
+  const handleDeleteStage = async () => {
+    if (!activeStage?.snapshotId) return;
+    if (!confirm(`¿Eliminar la etapa «${activeStage.label}»?\nLos Pokémon de tu locke no se borrarán, solo este registro de etapa.`)) {
+      return;
+    }
+    setSaveError(null);
+    setBusyStage(true);
+    try {
+      await deleteStageSnapshot(activeStage.snapshotId);
+      setSelectedView('');
+    } catch (err: unknown) {
+      setSaveError(String((err as { message?: string })?.message ?? err));
+    } finally {
+      setBusyStage(false);
     }
   };
 
@@ -247,13 +319,25 @@ export function LockeDetail() {
         <div className="page__title-group">
           <div className="actions">
             <h1>{String(locke.title ?? 'Locke')}</h1>
+            {gameDisplay ? (
+              <span className="game-pill" style={{ ['--game-accent' as string]: meta.accent }}>
+                <span className="game-pill__dot" />
+                <span>{gameDisplay}</span>
+                {meta.versionLabel && meta.versionLabel !== gameDisplay && <span>· {meta.versionLabel}</span>}
+                {meta.generation && <span>· Gen {meta.generation}</span>}
+              </span>
+            ) : (
+              <span className="game-pill game-pill--muted">
+                <span className="game-pill__dot" />
+                <span>Sin juego asignado</span>
+              </span>
+            )}
             <span className="pill" data-status={status}>{STATUS_LABEL[status] ?? status}</span>
             <span className="pill">{VISIBILITY_LABEL[visibility] ?? visibility}</span>
           </div>
           <p className="page__lead">
             {[
-              gameDisplay,
-              meta.versionLabel,
+              meta.consoleLabel,
               locke.started_on ? `Inicio: ${new Date(String(locke.started_on)).toLocaleDateString('es-ES')}` : null,
               `${entries.length} Pokémon`,
             ]
@@ -265,6 +349,10 @@ export function LockeDetail() {
         <div className="page__actions">
           {isMine && (
             <>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={openGameEditor}>
+                <EditIcon size={14} />
+                <span>{gameDisplay ? 'Cambiar juego' : 'Etiquetar juego'}</span>
+              </button>
               <Link to={`/lockes/${id}/pokemon/nuevo`} className="btn btn--primary">
                 <PlusIcon size={16} />
                 <span>Añadir Pokémon</span>
@@ -281,6 +369,65 @@ export function LockeDetail() {
           </Link>
         </div>
       </div>
+
+      {editingGame && isMine && (
+        <form onSubmit={saveGameMeta} className="panel">
+          <div className="section-head">
+            <h2>Etiqueta de juego y generación</h2>
+            <p className="muted small">
+              Define a qué juego pertenece este locke para filtrarlo en el carrusel y usar los sprites/modelos 3D de su generación.
+            </p>
+          </div>
+          <div className="form-grid">
+            <label>
+              Juego / edición del catálogo
+              <select value={draftVersionId} onChange={(e) => setDraftVersionId(e.target.value)}>
+                <option value="">(Sin edición del catálogo / Hackrom personalizado)</option>
+                {groupedVersions.map(({ game, versions: gVersions }) => (
+                  <optgroup key={game.id} label={game.name}>
+                    {gVersions.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {game.name} — {v.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label>
+              Nombre personalizado / Hackrom (opcional)
+              <input
+                placeholder="Ej. USUM Expanded, Radical Red…"
+                value={draftCustomGame}
+                onChange={(e) => setDraftCustomGame(e.target.value)}
+              />
+            </label>
+            <label>
+              Generación (sprites / 3D)
+              <select value={draftGeneration} onChange={(e) => setDraftGeneration(e.target.value)}>
+                <option value="">Automática según juego</option>
+                <option value="1">Gen 1 (Game Boy)</option>
+                <option value="2">Gen 2 (GB Color)</option>
+                <option value="3">Gen 3 (GBA)</option>
+                <option value="4">Gen 4 (DS)</option>
+                <option value="5">Gen 5 (DS animados)</option>
+                <option value="6">Gen 6 (3DS modelos 3D)</option>
+                <option value="7">Gen 7 (3DS modelos 3D)</option>
+                <option value="8">Gen 8 (Switch modelos 3D)</option>
+                <option value="9">Gen 9 (Switch modelos 3D)</option>
+              </select>
+            </label>
+          </div>
+          <div className="actions">
+            <button type="submit" className="btn btn--primary btn--sm" disabled={savingGame}>
+              {savingGame ? 'Guardando…' : 'Guardar juego'}
+            </button>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEditingGame(false)}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
 
       {isMine && (
         <nav className="page__subnav" aria-label="Herramientas del locke">
@@ -368,7 +515,31 @@ export function LockeDetail() {
               <span>{downloadingSave ? 'Descargando…' : 'Descargar .sav'}</span>
             </button>
           )}
-          <label style={{ minWidth: 230 }}>
+          {isMine && activeStage?.snapshotId && (
+            <>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                disabled={busyStage}
+                onClick={() => void handleRenameStage()}
+                title="Renombrar esta etapa"
+              >
+                <EditIcon size={14} />
+                <span>Renombrar</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger btn--sm"
+                disabled={busyStage}
+                onClick={() => void handleDeleteStage()}
+                title="Eliminar esta etapa"
+              >
+                <TrashIcon size={14} />
+                <span>Eliminar etapa</span>
+              </button>
+            </>
+          )}
+          <label style={{ minWidth: 185 }}>
             <span className="sr-only">Elegir equipo o etapa a visualizar</span>
             <select value={activeView} onChange={(e) => setSelectedView(e.target.value)}>
               {stageOptions.map((s) => (
@@ -451,7 +622,7 @@ export function LockeDetail() {
           }
         />
       ) : (
-        <div className="cards">{displayedRows.map(renderCard)}</div>
+        <div className={activeView === 'all' ? 'cards' : 'cards cards--team'}>{displayedRows.map(renderCard)}</div>
       )}
     </section>
   );

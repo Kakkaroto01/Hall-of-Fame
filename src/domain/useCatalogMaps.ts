@@ -13,6 +13,29 @@ import { loadNames, type NameTables } from '../catalog/names';
 import { DISPLAY_LANG } from '../config';
 import { entryToCard, spriteSetOf } from './card';
 import type { CardAward, CardData } from '../ui/PokemonCard';
+import {
+  consoleLabelForGeneration,
+  coverUrlFor,
+  ensureOfficialGames,
+  gameVisualFor,
+  inferGameFromText,
+  spriteSetForGeneration,
+} from '../catalog/officialGames';
+import type { SpriteSet } from '../catalog/sprites';
+
+export interface ResolvedLockeGame {
+  gameId: string | null;
+  gameName: string | null;
+  versionId: string | null;
+  versionLabel: string | null;
+  groupName: string | null;
+  generation: number | null;
+  consoleLabel: string | null;
+  accent: string;
+  coverUrl: string | null;
+  spriteSet: SpriteSet;
+  features?: Record<string, unknown>;
+}
 
 /**
  * Expone mapas reactivos del catálogo local (formas, especies, juegos y nombres traducidos)
@@ -20,6 +43,10 @@ import type { CardAward, CardData } from '../ui/PokemonCard';
  */
 export function useCatalogMaps() {
   const [names, setNames] = useState<NameTables | null>(null);
+
+  useEffect(() => {
+    void ensureOfficialGames();
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -100,19 +127,114 @@ export function useCatalogMaps() {
     const version = versionId ? versionsById.get(versionId) : undefined;
     const game = version ? gamesById.get(version.game_id) : undefined;
     const group = game?.group_id ? groupsById.get(game.group_id) : undefined;
+    const visual = game ? gameVisualFor(game.id, game.name) : null;
+    const generation =
+      (typeof version?.features?.generation === 'number' ? (version.features.generation as number) : null) ??
+      group?.generation ??
+      visual?.generation ??
+      null;
     return {
+      gameId: game?.id ?? null,
       gameName: game?.name ?? null,
+      versionId: version?.id ?? null,
       versionLabel: version?.label ?? null,
       groupName: group?.name ?? null,
-      accent: group?.theme?.accent ?? '#2563eb',
+      generation,
+      consoleLabel: visual?.consoleLabel ?? (generation ? consoleLabelForGeneration(generation) : null),
+      accent: group?.theme?.accent ?? visual?.accent ?? '#2563eb',
+      coverUrl: coverUrlFor(version?.id ?? null, game?.id ?? null),
       features: version?.features,
       spriteSet: spriteSetOf(version?.features),
     };
   };
 
+  const resolveLockeGame = (locke?: LocalRow | null): ResolvedLockeGame => {
+    if (!locke) {
+      return {
+        gameId: null,
+        gameName: null,
+        versionId: null,
+        versionLabel: null,
+        groupName: null,
+        generation: null,
+        consoleLabel: null,
+        accent: '#64748b',
+        coverUrl: null,
+        spriteSet: 'home',
+      };
+    }
+
+    const byVersion = gameLabelOf(locke.game_version_id as string | undefined);
+    const customGen =
+      typeof locke.game_generation === 'number' && locke.game_generation >= 1 && locke.game_generation <= 9
+        ? locke.game_generation
+        : null;
+    const rawPokeGame = typeof locke.pokelocke_game === 'string' && locke.pokelocke_game.trim() ? locke.pokelocke_game.trim() : null;
+    const inferred = inferGameFromText(rawPokeGame) ?? inferGameFromText(String(locke.title ?? ''));
+
+    if (byVersion.gameName) {
+      const generation = customGen ?? byVersion.generation;
+      return {
+        ...byVersion,
+        generation,
+        consoleLabel: generation ? consoleLabelForGeneration(generation) : byVersion.consoleLabel,
+        spriteSet: customGen ? spriteSetForGeneration(customGen) : byVersion.spriteSet,
+        gameName: rawPokeGame && byVersion.gameId?.startsWith('hr-') ? rawPokeGame : byVersion.gameName,
+      };
+    }
+
+    if (inferred) {
+      const gen = customGen ?? inferred.generation ?? null;
+      return {
+        gameId: inferred.gameId,
+        gameName: inferred.gameId.startsWith('hr-') || inferred.gameId.startsWith('fg-')
+          ? (rawPokeGame ?? inferred.gameName)
+          : inferred.gameName,
+        versionId: inferred.versionId,
+        versionLabel: inferred.versionLabel,
+        groupName: inferred.gameId.startsWith('hr-') || inferred.gameId.startsWith('fg-')
+          ? 'Hackroms y fangames'
+          : (gen ? `Generación ${gen}` : 'Juego oficial'),
+        generation: gen,
+        consoleLabel: gen ? consoleLabelForGeneration(gen) : inferred.consoleLabel,
+        accent: inferred.accent,
+        coverUrl: inferred.coverUrl,
+        spriteSet: gen ? spriteSetForGeneration(gen) : inferred.spriteSet,
+      };
+    }
+
+    if (rawPokeGame) {
+      return {
+        gameId: `custom:${rawPokeGame.toLowerCase()}`,
+        gameName: rawPokeGame,
+        versionId: null,
+        versionLabel: null,
+        groupName: 'Hackroms y fangames',
+        generation: customGen,
+        consoleLabel: customGen ? consoleLabelForGeneration(customGen) : 'Hackrom / Fangame',
+        accent: '#6366f1',
+        coverUrl: null,
+        spriteSet: customGen ? spriteSetForGeneration(customGen) : 'home',
+      };
+    }
+
+    return {
+      gameId: null,
+      gameName: null,
+      versionId: null,
+      versionLabel: null,
+      groupName: null,
+      generation: customGen,
+      consoleLabel: customGen ? consoleLabelForGeneration(customGen) : null,
+      accent: '#64748b',
+      coverUrl: null,
+      spriteSet: customGen ? spriteSetForGeneration(customGen) : 'home',
+    };
+  };
+
   const cardForEntry = (entry: LocalRow, locke?: LocalRow | null, awards: CardAward[] = []): CardData => {
     const form = resolveForm(entry.form_id as string | undefined, entry);
-    const { spriteSet } = gameLabelOf(locke?.game_version_id as string | undefined);
+    const { spriteSet } = resolveLockeGame(locke);
     return entryToCard(entry, form, speciesNameOf(form), spriteSet, awards);
   };
 
@@ -132,6 +254,7 @@ export function useCatalogMaps() {
     resolveForm,
     speciesNameOf,
     gameLabelOf,
+    resolveLockeGame,
     cardForEntry,
   };
 }

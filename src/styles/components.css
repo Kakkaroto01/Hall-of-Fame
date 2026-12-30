@@ -1,12 +1,12 @@
-/* Componentes reutilizables: botones, paneles, KPIs, pills, formularios, tablas */
+/* Componentes reutilizables: botones táctiles, paneles porcelana, tarjetas coleccionables, KPIs, pills y formularios */
 
-/* Botones */
+/* Botones (acabado táctil estilo Pokémon HOME) */
 .btn {
   font: inherit;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   cursor: pointer;
-  padding: 9px 15px;
+  padding: 9px 16px;
   border-radius: var(--r-md);
   border: 1px solid var(--line-strong);
   background: var(--panel);
@@ -17,74 +17,104 @@
   justify-content: center;
   gap: 7px;
   line-height: 1.25;
-  transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast);
+  box-shadow: var(--shadow-xs), var(--inner-light);
+  transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast), filter var(--t-fast);
+  white-space: nowrap;
 }
 
-.btn:hover:not(:disabled) {
+:where(.btn:hover:not(:disabled)) {
   background: var(--panel-muted);
+  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
 }
 
 .btn:active:not(:disabled) {
   transform: translateY(1px);
+  box-shadow: none;
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .btn--primary {
-  background: var(--primary);
+  background: linear-gradient(180deg, var(--primary-bright), var(--primary));
   color: var(--primary-fg);
-  border-color: var(--primary);
-  box-shadow: var(--shadow-xs);
+  border-color: color-mix(in srgb, var(--primary) 82%, #000);
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--primary) 52%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+:root[data-theme='dark'] .btn--primary {
+  background: linear-gradient(180deg, var(--primary-bright), var(--primary));
+  border-color: rgba(95, 230, 211, 0.45);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  filter: brightness(1.05);
+  background: linear-gradient(180deg, var(--primary-bright), var(--primary));
+  border-color: color-mix(in srgb, var(--primary) 85%, #000);
 }
 
 .btn--gold {
-  background: linear-gradient(135deg, var(--gold-bright), var(--gold));
+  background: linear-gradient(180deg, var(--gold-light), var(--gold-bright) 48%, var(--gold));
   color: var(--gold-fg);
-  border-color: color-mix(in srgb, var(--gold) 70%, #000);
-  box-shadow: var(--shadow-gold);
+  border-color: color-mix(in srgb, var(--gold) 78%, #3f2803);
+  box-shadow: var(--shadow-gold), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .btn--gold:hover:not(:disabled) {
-  filter: brightness(1.04);
+  background: linear-gradient(180deg, var(--gold-light), var(--gold-bright) 48%, var(--gold));
+  filter: brightness(1.05);
 }
 
 .btn--secondary {
   background: var(--panel-muted);
   color: var(--fg);
-  border-color: var(--line);
+  border-color: var(--line-strong);
+  box-shadow: var(--inner-light);
 }
 
 .btn--ghost {
   background: transparent;
   border-color: transparent;
   color: var(--soft);
+  box-shadow: none;
 }
 
 .btn--ghost:hover:not(:disabled) {
   background: var(--panel-muted);
+  border-color: transparent;
   color: var(--fg);
 }
 
 .btn--danger {
   background: var(--bad-soft);
-  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 32%, transparent);
   color: var(--bad);
+  box-shadow: none;
 }
 
 .btn--danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bad) 18%, transparent);
 }
 
+.btn--on-dark {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.btn--on-dark:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+}
+
 .btn--sm {
-  padding: 6px 11px;
+  padding: 6px 12px;
   font-size: 0.82rem;
   border-radius: var(--r-sm);
 }
@@ -93,21 +123,25 @@
   width: 100%;
 }
 
-/* Superficies y paneles */
+/* Superficies y paneles (tactile satin porcelain) */
 .panel {
-  padding: 18px 20px;
+  padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--panel);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm), var(--inner-light);
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 14px;
 }
 
 .panel--gold {
-  background: linear-gradient(145deg, var(--panel), color-mix(in srgb, var(--gold-soft) 55%, var(--panel)));
+  background:
+    radial-gradient(ellipse 85% 90% at 100% 0%, color-mix(in srgb, var(--gold) 15%, transparent), transparent 65%),
+    var(--panel);
   border-color: var(--gold-line);
-  box-shadow: var(--shadow-gold);
+  box-shadow: var(--shadow-gold), var(--inner-light);
 }
 
 .section-head {
@@ -121,15 +155,25 @@
 .section-title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 1.12rem;
+  gap: 9px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
   font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.section-title .hof-icon {
+  color: var(--primary);
+}
+
+.section-title--gold .hof-icon {
+  color: var(--gold);
 }
 
 /* KPIs / Métricas */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
   gap: 12px;
   list-style: none;
   margin: 0;
@@ -137,31 +181,40 @@
 }
 
 .kpi {
-  padding: 14px 16px;
+  padding: 15px 18px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-xs), var(--inner-light);
   display: grid;
   gap: 4px;
 }
 
 .kpi__label {
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
   color: var(--soft);
+  letter-spacing: 0.01em;
 }
 
 .kpi__value {
-  font-size: 1.55rem;
+  font-family: var(--font-num);
+  font-size: 2rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1;
+  color: var(--fg);
 }
 
 .kpi--gold {
   border-color: var(--gold-line);
-  background: linear-gradient(150deg, var(--panel), var(--gold-soft));
+  background:
+    radial-gradient(circle at 95% 10%, var(--gold-soft), transparent 65%),
+    var(--panel);
+}
+
+.kpi--gold .kpi__value {
+  color: var(--gold-ink);
 }
 
 /* Listas e items */
@@ -170,7 +223,8 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 450px), 1fr));
+  gap: 13px;
 }
 
 .item {
@@ -182,12 +236,13 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow-xs);
-  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+  box-shadow: var(--shadow-xs), var(--inner-light);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
 }
 
 .item:hover {
   border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm), var(--inner-light);
 }
 
 .item--col {
@@ -205,7 +260,7 @@
 
 .item__main {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
 }
@@ -213,11 +268,162 @@
 .item h2 a,
 .item h3 a {
   text-decoration: none;
+  transition: color var(--t-fast);
 }
 
 .item h2 a:hover,
 .item h3 a:hover {
   color: var(--primary);
+}
+
+/* Collector Locke Card (con miniatura de carátula y tira de equipo real) */
+.locke-card {
+  --card-accent: var(--primary);
+  position: relative;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 15px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs), var(--inner-light);
+  overflow: hidden;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+}
+
+.locke-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--card-accent);
+  opacity: 0.78;
+}
+
+.locke-card:hover {
+  border-color: color-mix(in srgb, var(--card-accent) 42%, var(--line-strong));
+  box-shadow: var(--shadow-sm), var(--inner-light);
+  transform: translateY(-1px);
+}
+
+.locke-card__cover {
+  position: relative;
+  width: 74px;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--card-accent) 85%, #111827), #0d1420);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 45%, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.38);
+  text-decoration: none;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.locke-card__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.locke-card__cover-fallback {
+  color: rgba(255, 255, 255, 0.9);
+  font-family: var(--font-num);
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 4px;
+  text-transform: uppercase;
+}
+
+.locke-card__body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  align-content: space-between;
+}
+
+.locke-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.locke-card__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.locke-card__title a {
+  text-decoration: none;
+}
+
+.locke-card__title a:hover {
+  color: var(--primary);
+}
+
+.locke-card__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+}
+
+.party-strip {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.party-strip__slot {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--panel-muted);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.party-strip__slot[data-dead='true'] {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+
+.party-strip__slot img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.party-strip__more {
+  font-family: var(--font-num);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--soft);
+  padding: 0 6px;
 }
 
 /* Badges y pills */
@@ -227,7 +433,7 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: var(--r-full);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   border: 1px solid var(--line);
   background: var(--panel-muted);
@@ -238,12 +444,12 @@
 .pill[data-status='won'] {
   background: var(--gold-soft);
   border-color: var(--gold-line);
-  color: var(--fg);
+  color: var(--gold-ink);
 }
 
 .pill[data-status='lost'] {
   background: var(--bad-soft);
-  border-color: color-mix(in srgb, var(--bad) 30%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 28%, transparent);
   color: var(--bad);
 }
 
@@ -253,36 +459,77 @@
 
 .pill[data-status='in_progress'] {
   background: var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  border-color: var(--primary-line);
   color: var(--primary);
 }
 
 .pill--gold {
   background: var(--gold-soft);
   border-color: var(--gold-line);
+  color: var(--gold-ink);
+}
+
+/* Etiqueta de juego / edición */
+.game-pill {
+  --game-accent: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: var(--r-full);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--game-accent) 11%, var(--panel-muted));
+  border: 1px solid color-mix(in srgb, var(--game-accent) 32%, var(--line));
   color: var(--fg);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-pill__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--game-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--game-accent) 26%, transparent);
+  flex-shrink: 0;
+}
+
+.game-pill--muted {
+  --game-accent: var(--soft);
+  color: var(--soft);
+  border-style: dashed;
 }
 
 /* Badge de tipo elemental */
 .type-badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 3px 10px 3px 7px;
+  padding: 3px 10px 3px 4px;
   border-radius: var(--r-full);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  background: color-mix(in srgb, var(--type-color) 14%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--type-color) 38%, var(--line));
+  background: color-mix(in srgb, var(--type-color) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--type-color) 34%, var(--line));
   color: var(--fg);
   white-space: nowrap;
 }
 
-.type-badge__dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--type-color);
+.type-icon-box {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+.type-svg {
+  display: inline-block;
   flex-shrink: 0;
 }
 
@@ -291,19 +538,21 @@ label {
   display: grid;
   gap: 6px;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  color: var(--fg);
 }
 
 input,
 select,
 textarea {
   font: inherit;
-  padding: 10px 12px;
+  padding: 10px 13px;
   border-radius: var(--r-md);
   border: 1px solid var(--line-strong);
   background: var(--bg-elevated);
   color: var(--fg);
   width: 100%;
+  box-shadow: inset 0 1px 2px rgba(20, 29, 41, 0.04);
   transition: border-color var(--t-fast), box-shadow var(--t-fast);
 }
 
@@ -316,7 +565,7 @@ textarea:focus {
 }
 
 .form {
-  max-width: 620px;
+  max-width: 640px;
   display: grid;
   gap: 14px;
 }
@@ -333,17 +582,19 @@ textarea:focus {
 }
 
 fieldset.stack {
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
-  padding: 16px;
+  padding: 18px;
   margin: 4px 0;
   background: var(--panel);
+  box-shadow: var(--shadow-xs), var(--inner-light);
 }
 
 fieldset.stack legend {
+  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.9rem;
-  padding: 0 6px;
+  font-size: 0.92rem;
+  padding: 0 8px;
   color: var(--fg);
 }
 
@@ -382,9 +633,9 @@ fieldset.stack legend {
 .seg {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
   padding: 4px;
-  background: var(--panel-muted);
+  background: var(--panel-recessed);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
@@ -392,10 +643,10 @@ fieldset.stack legend {
 .seg button,
 .seg a {
   font: inherit;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 700;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 7px 13px;
   background: transparent;
   color: var(--soft);
@@ -403,8 +654,14 @@ fieldset.stack legend {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  transition: background var(--t-fast), color var(--t-fast);
+  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.seg button:hover,
+.seg a:hover {
+  color: var(--fg);
 }
 
 .seg button[aria-selected='true'],
@@ -412,30 +669,30 @@ fieldset.stack legend {
 .seg .is-active {
   background: var(--panel);
   color: var(--fg);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-xs), var(--inner-light);
 }
 
 /* Mensajes y banners */
 .msg {
   margin: 0;
-  padding: 10px 14px;
+  padding: 11px 14px;
   border-radius: var(--r-md);
   background: var(--panel);
   border: 1px solid var(--line);
-  font-size: 0.9rem;
+  font-size: 0.89rem;
   font-weight: 600;
 }
 
 .msg--error {
   color: var(--bad);
   background: var(--bad-soft);
-  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 32%, transparent);
 }
 
 .msg--ok {
   color: var(--ok);
   background: var(--ok-soft);
-  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 32%, transparent);
 }
 
 .banner {
@@ -445,7 +702,7 @@ fieldset.stack legend {
   justify-content: space-between;
   padding: 12px 16px;
   margin-bottom: 18px;
-  border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bad) 42%, transparent);
   border-radius: var(--r-lg);
   background: var(--bad-soft);
 }
@@ -463,6 +720,7 @@ fieldset.stack legend {
 .chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 4px 10px;
   border: 1px solid var(--line);
@@ -476,19 +734,19 @@ fieldset.stack legend {
 .facts {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 6px 16px;
+  gap: 7px 16px;
   margin: 0;
 }
 
 .facts dt {
   color: var(--soft);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
 }
 
 .facts dd {
   margin: 0;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.89rem;
 }
 
 /* Tablas */
@@ -497,7 +755,7 @@ fieldset.stack legend {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--panel);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm), var(--inner-light);
 }
 
 .data-table {
@@ -514,10 +772,10 @@ fieldset.stack legend {
 }
 
 .data-table thead th {
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--soft);
   background: var(--panel-muted);
 }
@@ -527,22 +785,48 @@ fieldset.stack legend {
 }
 
 .data-table tbody tr:hover {
-  background: color-mix(in srgb, var(--panel-muted) 65%, transparent);
+  background: color-mix(in srgb, var(--panel-muted) 68%, transparent);
 }
 
 /* Grid de tarjetas */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(265px, 300px));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr));
   gap: 20px;
   align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Equipos de hasta 6 Pokémon: 2 filas × 3 columnas fluidas sin desbordar jamás */
+.cards--team {
+  grid-template-columns: repeat(3, minmax(0, 330px));
+  justify-content: center;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1200px) {
+  .cards--team {
+    grid-template-columns: repeat(2, minmax(0, 330px));
+  }
+}
+
+@media (max-width: 640px) {
+  .cards--team {
+    grid-template-columns: minmax(0, 340px);
+  }
 }
 
 .cardwrap {
   display: grid;
   gap: 10px;
   justify-items: stretch;
-  width: min(300px, 100%);
+  width: 100%;
+  min-width: 0;
+  max-width: 340px;
+  margin-inline: auto;
   position: relative;
 }
 
@@ -553,41 +837,65 @@ fieldset.stack legend {
   align-items: center;
 }
 
-/* Estado vacío */
+/* Estado vacío (curado con órbita geométrica Poké Ball) */
 .empty-state {
-  padding: 36px 24px;
-  border: 1px dashed var(--line-strong);
+  padding: 40px 24px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-xl);
-  background: var(--panel);
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--primary) 6%, transparent), transparent 65%),
+    var(--panel);
+  box-shadow: var(--shadow-xs), var(--inner-light);
   text-align: center;
   display: grid;
   justify-items: center;
   gap: 10px;
 }
 
+.empty-state__emblem {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+  margin-bottom: 2px;
+}
+
+.empty-state__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .empty-state__icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
   background: var(--panel-muted);
-  color: var(--soft);
+  border: 1px solid var(--line-strong);
+  color: var(--primary);
+  box-shadow: var(--shadow-xs), var(--inner-light);
 }
 
 .empty-state__title {
-  font-size: 1.05rem;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
   font-weight: 800;
 }
 
 .empty-state__desc {
   color: var(--soft);
   font-size: 0.9rem;
-  max-width: 44ch;
+  max-width: 46ch;
 }
 
 .empty-state__action {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 /* Avatares con iniciales */
@@ -597,10 +905,12 @@ fieldset.stack legend {
   border-radius: 50%;
   display: grid;
   place-items: center;
+  font-family: var(--font-display);
   font-weight: 800;
   font-size: 0.85rem;
-  background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 65%, var(--gold)));
+  background: linear-gradient(135deg, var(--primary), #154563);
   color: #ffffff;
+  border: 1.5px solid var(--gold-line);
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -615,7 +925,7 @@ fieldset.stack legend {
 .timeline {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 18px;
+  padding: 0 0 0 20px;
   border-left: 2px solid var(--line-strong);
   display: grid;
   gap: 14px;
@@ -623,7 +933,7 @@ fieldset.stack legend {
 
 .timeline__item {
   position: relative;
-  padding: 12px 14px;
+  padding: 13px 15px;
   border-radius: var(--r-md);
   background: var(--panel-muted);
   border: 1px solid var(--line);
@@ -632,13 +942,14 @@ fieldset.stack legend {
 .timeline__item::before {
   content: '';
   position: absolute;
-  left: -25px;
-  top: 16px;
-  width: 10px;
-  height: 10px;
+  left: -27px;
+  top: 17px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: var(--primary);
-  border: 2px solid var(--bg);
+  border: 2.5px solid var(--panel);
+  box-shadow: 0 0 0 2px var(--primary-line);
 }
 
 .divider {
@@ -666,16 +977,21 @@ fieldset.stack legend {
 }
 
 .tally li {
-  padding: 10px 14px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  padding: 9px 15px;
+  background: rgba(12, 18, 28, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--r-md);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
+  color: #cbd5e1;
+  backdrop-filter: blur(8px);
 }
 
 .tally strong {
-  font-size: 1.25rem;
-  margin-right: 4px;
+  font-family: var(--font-num);
+  font-size: 1.45rem;
+  line-height: 1;
+  margin-right: 5px;
+  color: #f8d885;
   font-variant-numeric: tabular-nums;
 }
 
@@ -683,5 +999,15 @@ fieldset.stack legend {
   .cards {
     grid-template-columns: 1fr;
     justify-items: center;
+  }
+
+  .locke-card {
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 13px;
+  }
+
+  .locke-card__cover {
+    width: 62px;
   }
 }

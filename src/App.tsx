@@ -28,6 +28,7 @@ import { Friends } from './pages/Friends';
 import { FriendProfile } from './pages/FriendProfile';
 import { Profile } from './pages/Profile';
 import { OwnerOnly } from './domain/useOwner';
+import { HallDoors } from './ui/HallDoors';
 
 function Gate() {
   const { loading, session } = useAuth();
@@ -36,7 +37,9 @@ function Gate() {
   if (loading) return <p className="splash" role="status">Cargando…</p>;
   if (!session) return <Login />;
   return (
-    <Routes>
+    <>
+      <HallDoors />
+      <Routes>
       <Route element={<Shell />}>
         <Route index element={<Home />} />
         <Route path="lockes" element={<Lockes />} />
@@ -64,6 +67,7 @@ function Gate() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </>
   );
 }
 

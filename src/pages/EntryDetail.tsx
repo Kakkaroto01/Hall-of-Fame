@@ -2,38 +2,40 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveRow, softDelete, type LocalRow } from '../db/local';
+import { loadNames, type NameTables } from '../catalog/names';
+import { MOVE_CATEGORY_LABEL, resolveMoveInfo } from '../catalog/moves';
+import { detectMegaForEntry, findMegaById, getMegasForSpecies, recalculateMegaStats } from '../catalog/megas';
 import { animatedUrl, spriteCandidates } from '../catalog/sprites';
 import { useAwards } from '../domain/useAwards';
 import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { useIsMine } from '../domain/useOwner';
+import { entryToShowdownPokepaste } from '../domain/pokepaste';
 import { diffSnapshots, EVENT_LABEL, showValue } from '../domain/history';
 import { stageOrderIndex } from '../domain/stages';
 import { VISIBILITY_LABEL, type Visibility } from '../domain/locke';
 import type { StatBlock } from '../import/types';
 import { useSprite } from '../ui/useSprite';
+import { StatHexagon } from '../ui/StatHexagon';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { EmptyState } from '../ui/EmptyState';
 import { TypeBadge } from '../ui/TypeBadge';
+import { TypeIcon } from '../ui/TypeIcon';
 import { Medal } from '../ui/Medal';
-import { darkTintFor, pastelFor, typeSolidFor } from '../ui/typeStyle';
+import { darkTintFor, pastelFor, TYPE_NAME_ES, typeSolidFor } from '../ui/typeStyle';
 import {
+  ArrowLeftIcon,
   CameraIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  DownloadIcon,
   EditIcon,
+  FileIcon,
   PlayIcon,
   RestoreIcon,
   SkullIcon,
   SparklesIcon,
   TrashIcon,
 } from '../ui/Icons';
-
-const STATS: { key: keyof StatBlock; label: string }[] = [
-  { key: 'hp', label: 'PS' },
-  { key: 'atk', label: 'Ataque' },
-  { key: 'def', label: 'Defensa' },
-  { key: 'spa', label: 'At. Esp.' },
-  { key: 'spd', label: 'Def. Esp.' },
-  { key: 'spe', label: 'Velocidad' },
-];
 
 const GENDER_LABEL: Record<string, string> = {
   M: '♂ Macho',
@@ -48,39 +50,59 @@ export function EntryDetail() {
   const navigate = useNavigate();
   const mine = useIsMine(lockeId);
   const { medalsOf } = useAwards(lockeId);
-  const { resolveForm, gameLabelOf, speciesNameOf } = useCatalogMaps();
+  const { names: esNames, resolveForm, resolveLockeGame, speciesNameOf } = useCatalogMaps();
 
+  const [enNames, setEnNames] = useState<NameTables | null>(null);
   const [deathPrompt, setDeathPrompt] = useState(false);
   const [deathNote, setDeathNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(0);
+  const [showPokepaste, setShowPokepaste] = useState(false);
+  const [copiedPaste, setCopiedPaste] = useState(false);
+  const [activeMegaId, setActiveMegaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadNames('en').then((t) => {
+      if (alive) setEnNames(t);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!playing) return;
-    const t = window.setTimeout(() => setPlaying(0), 2800);
+    const t = window.setTimeout(() => setPlaying(0), 3200);
     return () => window.clearTimeout(t);
   }, [playing]);
 
   const data = useLiveQuery(async () => {
-    const [entry, locke, versions, snapshots] = await Promise.all([
+    const [entry, locke, siblings, versions, snapshots] = await Promise.all([
       db.pokemon_entry.get(entryId),
       db.locke.get(lockeId),
+      db.pokemon_entry.where('locke_id').equals(lockeId).filter((e) => !e.deleted_at).toArray(),
       db.entry_version.where('entry_id').equals(entryId).toArray(),
       db.stage_snapshot.where('locke_id').equals(lockeId).toArray(),
     ]);
     const sortedVersions = [...versions].sort((a, b) => a.seq - b.seq);
-    const matchingSnaps = snapshots
-      .filter(
-        (s) =>
-          (Array.isArray(s.entry_ids) && s.entry_ids.includes(entryId)) ||
-          (Array.isArray(s.team) && s.team.some((m) => String(m.id) === entryId)),
-      )
-      .sort(
-        (a, b) =>
-          stageOrderIndex(a.label) - stageOrderIndex(b.label) ||
-          String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')),
-      );
-    return { entry: entry ?? null, locke: locke ?? null, versions: sortedVersions, snapshots: matchingSnaps };
+    const allSortedSnaps = [...snapshots].sort(
+      (a, b) =>
+        stageOrderIndex(a.label) - stageOrderIndex(b.label) ||
+        String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')),
+    );
+    const matchingSnaps = allSortedSnaps.filter(
+      (s) =>
+        (Array.isArray(s.entry_ids) && s.entry_ids.includes(entryId)) ||
+        (Array.isArray(s.team) && s.team.some((m) => String(m.id) === entryId)),
+    );
+    return {
+      entry: entry ?? null,
+      locke: locke ?? null,
+      siblings,
+      versions: sortedVersions,
+      snapshots: matchingSnaps,
+    };
   }, [entryId, lockeId]);
 
   const entry = data?.entry ?? null;
@@ -97,17 +119,76 @@ export function EntryDetail() {
       : entry
     : null;
 
+  const siblingIds = useMemo(() => {
+    if (activeSnapshot?.team && activeSnapshot.team.length > 0) {
+      return activeSnapshot.team.map((m) => String(m.id)).filter(Boolean);
+    }
+    if (activeSnapshot && Array.isArray(activeSnapshot.entry_ids) && activeSnapshot.entry_ids.length > 0) {
+      return activeSnapshot.entry_ids;
+    }
+    return (data?.siblings ?? []).map((e) => e.id);
+  }, [activeSnapshot, data?.siblings]);
+
+  const sibIdx = siblingIds.indexOf(entryId);
+  const prevSiblingId = sibIdx > 0 ? siblingIds[sibIdx - 1] : null;
+  const nextSiblingId = sibIdx >= 0 && sibIdx < siblingIds.length - 1 ? siblingIds[sibIdx + 1] : null;
+
   const form = shownEntry ? resolveForm(shownEntry.form_id as string, shownEntry) : undefined;
-  const meta = gameLabelOf(locke?.game_version_id as string | undefined);
-  const pokeapiId = form?.pokeapi_id ?? 0;
+  const meta = resolveLockeGame(locke);
+  const speciesId = form?.species_id ?? 0;
+  const availableMegas = useMemo(() => getMegasForSpecies(speciesId), [speciesId]);
+  const detectedMega = useMemo(
+    () =>
+      detectMegaForEntry(
+        speciesId,
+        shownEntry?.held_item as string | null | undefined,
+        Array.isArray(shownEntry?.moves) ? (shownEntry.moves as string[]) : null,
+      ),
+    [speciesId, shownEntry?.held_item, shownEntry?.moves],
+  );
+
+  useEffect(() => {
+    setActiveMegaId(detectedMega?.id ?? null);
+  }, [entryId, stageParam, detectedMega?.id]);
+
+  const activeMega = useMemo(
+    () => (activeMegaId ? findMegaById(activeMegaId) : null),
+    [activeMegaId],
+  );
+
+  const pokeapiId = activeMega ? activeMega.pokeapiId : (form?.pokeapi_id ?? 0);
   const shiny = Boolean(shownEntry?.is_shiny);
 
   const candidates = useMemo(
     () => spriteCandidates({ pokeapiId, set: meta.spriteSet, shiny }),
     [pokeapiId, meta.spriteSet, shiny],
   );
-  const { url: staticSprite } = useSprite(candidates);
-  const animSprite = useMemo(() => animatedUrl({ pokeapiId, shiny }), [pokeapiId, shiny]);
+  const { url: staticSprite, onError: onStaticError } = useSprite(candidates);
+  const animSprite = useMemo(
+    () => animatedUrl({ pokeapiId, set: meta.spriteSet, generation: meta.generation, shiny }),
+    [pokeapiId, meta.spriteSet, meta.generation, shiny],
+  );
+
+  const speciesName = speciesNameOf(form);
+
+  const resolvedMoves = useMemo(() => {
+    const raw = Array.isArray(shownEntry?.moves) ? (shownEntry.moves as string[]).filter(Boolean) : [];
+    return raw.map((m) => ({
+      display: m,
+      info: resolveMoveInfo(m, esNames, enNames),
+    }));
+  }, [shownEntry?.moves, esNames, enNames]);
+
+  const pokepasteText = useMemo(() => {
+    if (!shownEntry) return '';
+    return entryToShowdownPokepaste({
+      entry: shownEntry,
+      speciesId: form?.species_id ?? null,
+      formName: form && form.form_key !== 'base' ? form.name : null,
+      esNames,
+      enNames,
+    });
+  }, [shownEntry, form, esNames, enNames]);
 
   if (data === undefined) {
     return (
@@ -129,19 +210,32 @@ export function EntryDetail() {
     );
   }
 
-  const speciesName = speciesNameOf(form);
-  const title = (shownEntry.nickname as string | null) || speciesName;
+  const title = (shownEntry.nickname as string | null) || (activeMega ? activeMega.name : speciesName);
   const medals = medalsOf(entry.id);
   const visibility = (entry.visibility as Visibility) ?? 'private';
   const isDead = shownEntry.status === 'dead';
-  const types = [form?.type1 ?? 'normal', form?.type2 ?? null].filter((t): t is string => Boolean(t));
+  const types = activeMega
+    ? activeMega.types
+    : [form?.type1 ?? 'normal', form?.type2 ?? null].filter((t): t is string => Boolean(t));
   const primaryType = types[0] ?? 'normal';
-  const stats = (shownEntry.stats as StatBlock | null) ?? null;
+  const secondaryType = types[1] ?? primaryType;
+  const baseStatsActual = (shownEntry.stats as StatBlock | null) ?? null;
   const ivs = (shownEntry.ivs as StatBlock | null) ?? null;
   const evs = (shownEntry.evs as StatBlock | null) ?? null;
-  const moves = ((shownEntry.moves as string[] | null) ?? []).filter(Boolean);
-  const evTotal = evs ? STATS.reduce((acc, s) => acc + (Number(evs[s.key]) || 0), 0) : null;
+  const stats = activeMega
+    ? recalculateMegaStats({
+        level: typeof shownEntry.level === 'number' ? shownEntry.level : null,
+        nature: shownEntry.nature ? String(shownEntry.nature) : null,
+        ivs,
+        evs,
+        megaBaseStats: activeMega.baseStats,
+        baseStatsActual,
+      })
+    : baseStatsActual;
+  const baseAbilityText = shownEntry.ability ? String(shownEntry.ability) : null;
+  const shownAbilityText = activeMega ? activeMega.abilityEs : baseAbilityText;
   const shownSprite = playing && animSprite ? animSprite : staticSprite;
+  const dexNum = form?.species_id ? `#${String(form.species_id).padStart(4, '0')}` : null;
 
   const markDead = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,21 +274,106 @@ export function EntryDetail() {
     }
   };
 
+  const copyPokepaste = async () => {
+    try {
+      await navigator.clipboard.writeText(pokepasteText);
+      setCopiedPaste(true);
+      window.setTimeout(() => setCopiedPaste(false), 2000);
+    } catch {
+      setShowPokepaste(true);
+    }
+  };
+
+  const downloadPokepaste = () => {
+    const blob = new Blob([pokepasteText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${title.replace(/[^a-z0-9_-]+/gi, '_')}_showdown.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const siblingHref = (sid: string) =>
+    activeSnapshot
+      ? `/lockes/${lockeId}/pokemon/${sid}?stage=${encodeURIComponent(activeSnapshot.id)}`
+      : `/lockes/${lockeId}/pokemon/${sid}`;
+
   const heroStyle = {
     ['--hero-tint' as string]: pastelFor(primaryType),
     ['--hero-dark' as string]: darkTintFor(primaryType),
+    ['--bg-pastel-1' as string]: pastelFor(primaryType),
+    ['--bg-pastel-2' as string]: pastelFor(secondaryType),
+    ['--bg-dark-1' as string]: darkTintFor(primaryType),
+    ['--bg-dark-2' as string]: darkTintFor(secondaryType),
     ['--type-solid' as string]: typeSolidFor(primaryType),
   };
 
   return (
-    <section className="page page--wide" style={{ ['--type-solid' as string]: typeSolidFor(primaryType) }}>
-      <Breadcrumbs
-        items={[
-          { label: 'Mis lockes', to: '/lockes' },
-          { label: String(locke?.title ?? 'Locke'), to: `/lockes/${lockeId}` },
-          { label: title },
-        ]}
-      />
+    <section className="page page--wide home-detail-surface" style={heroStyle}>
+      <div className="section-head">
+        <Breadcrumbs
+          items={[
+            { label: 'Mis lockes', to: '/lockes' },
+            { label: String(locke?.title ?? 'Locke'), to: `/lockes/${lockeId}` },
+            { label: title },
+          ]}
+        />
+        {(prevSiblingId || nextSiblingId) && (
+          <div className="actions">
+            {prevSiblingId && (
+              <Link to={siblingHref(prevSiblingId)} className="btn btn--secondary btn--sm">
+                <ArrowLeftIcon size={14} />
+                <span>Anterior</span>
+              </Link>
+            )}
+            {nextSiblingId && (
+              <Link to={siblingHref(nextSiblingId)} className="btn btn--secondary btn--sm">
+                <span>Siguiente</span>
+                <ChevronRightIcon size={14} />
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Barra superior estilo Pokémon HOME */}
+      <div className="home-topbar" style={heroStyle}>
+        <div className="actions">
+          <h1>{title}</h1>
+          {shownEntry.level != null && <span className="pill pill--gold">Nv. {String(shownEntry.level)}</span>}
+          {Boolean(shownEntry.gender) && (
+            <span className="pill">{GENDER_LABEL[String(shownEntry.gender)] ?? String(shownEntry.gender)}</span>
+          )}
+          {shiny && (
+            <span className="pill pill--gold">
+              <SparklesIcon size={13} />
+              <span>Variocolor</span>
+            </span>
+          )}
+          {isDead && <span className="pill" data-status="lost">Caído</span>}
+          {meta.gameName && (
+            <span className="game-pill" style={{ ['--game-accent' as string]: meta.accent }}>
+              <span className="game-pill__dot" />
+              <span>{meta.gameName}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="actions">
+          <Link to={`/lockes/${lockeId}`} className="btn btn--secondary btn--sm">
+            Volver al locke
+          </Link>
+          <button
+            type="button"
+            className={showPokepaste ? 'btn btn--gold btn--sm' : 'btn btn--secondary btn--sm'}
+            onClick={() => setShowPokepaste((v) => !v)}
+          >
+            <FileIcon size={14} />
+            <span>Pokepaste (Showdown)</span>
+          </button>
+        </div>
+      </div>
 
       {snapshots.length > 0 && (
         <div className="seg" role="tablist" aria-label="Etapa del Pokémon">
@@ -220,67 +399,204 @@ export function EntryDetail() {
         </div>
       )}
 
-      {/* Cabecera estilo Pokémon HOME */}
-      <div className="home-hero" data-dead={isDead} style={heroStyle}>
-        <button
-          type="button"
-          className="home-stage"
-          onClick={() => animSprite && setPlaying((n) => n + 1)}
-          title={animSprite ? 'Pulsa para reproducir animación' : speciesName}
-        >
-          {shownSprite ? (
-            <img key={playing} src={shownSprite} alt={speciesName} onError={() => setPlaying(0)} />
-          ) : (
-            <span className="muted small">Sin sprite</span>
+      {availableMegas.length > 0 && (
+        <div className="actions" style={{ alignItems: 'center' }}>
+          <div className="seg" role="tablist" aria-label="Forma Mega">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!activeMega}
+              onClick={() => setActiveMegaId(null)}
+            >
+              Forma Base
+            </button>
+            {availableMegas.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={activeMega?.id === m.id}
+                onClick={() => setActiveMegaId(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {detectedMega && (
+            <span className="pill pill--gold">
+              <SparklesIcon size={12} />
+              <span>{detectedMega.itemEs || detectedMega.requiredMoveEs} equipada</span>
+            </span>
           )}
-        </button>
+        </div>
+      )}
 
-        <div className="home-hero__info">
-          <div className="actions">
-            <h1>{title}</h1>
-            {shownEntry.level != null && <span className="pill pill--gold">Nv. {String(shownEntry.level)}</span>}
-            {Boolean(shownEntry.gender) && (
-              <span className="pill">{GENDER_LABEL[String(shownEntry.gender)] ?? String(shownEntry.gender)}</span>
-            )}
-            {shiny && (
-              <span className="pill pill--gold">
-                <SparklesIcon size={13} />
-                <span>Variocolor</span>
-              </span>
-            )}
-            {isDead && <span className="pill" data-status="lost">Caído</span>}
+      {showPokepaste && (
+        <div className="panel panel--gold pokepaste-box">
+          <div className="section-head">
+            <div>
+              <h2>Exportación Pokémon Showdown / Pokepaste</h2>
+              <p className="muted small">
+                Formato estándar en inglés listo para pegar en Showdown, Pokepaste o calculadoras de daño.
+              </p>
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn--primary btn--sm" onClick={() => void copyPokepaste()}>
+                <CheckIcon size={14} />
+                <span>{copiedPaste ? '¡Copiado!' : 'Copiar Pokepaste'}</span>
+              </button>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={downloadPokepaste}>
+                <DownloadIcon size={14} />
+                <span>Descargar .txt</span>
+              </button>
+            </div>
+          </div>
+          <pre className="pokepaste-box__pre">{pokepasteText}</pre>
+        </div>
+      )}
+
+      {/* Tablero principal de 3 zonas estilo Pokémon HOME */}
+      <div className="home-board" style={heroStyle} data-dead={isDead}>
+        {/* ZONA IZQUIERDA: Hexágono Stats / IVs / EVs + Naturaleza/Habilidad/Objeto */}
+        <div className="home-board__col">
+          <StatHexagon
+            stats={stats}
+            ivs={ivs}
+            evs={evs}
+            nature={shownEntry.nature ? String(shownEntry.nature) : null}
+          />
+
+          <div className="panel">
+            <dl className="facts">
+              <dt>Naturaleza</dt><dd>{shownEntry.nature ? String(shownEntry.nature) : '—'}</dd>
+              <dt>Habilidad</dt>
+              <dd>
+                {shownAbilityText ?? '—'}
+                {activeMega && baseAbilityText && baseAbilityText !== activeMega.abilityEs && (
+                  <span className="muted small"> (Base: {baseAbilityText})</span>
+                )}
+              </dd>
+              <dt>Objeto equipado</dt><dd>{shownEntry.held_item ? String(shownEntry.held_item) : 'Ninguno'}</dd>
+              {Boolean(shownEntry.tera_type) && (<><dt>Teratipo</dt><dd>{String(shownEntry.tera_type)}</dd></>)}
+            </dl>
+          </div>
+        </div>
+
+        {/* ZONA CENTRAL: Especie + 4 Ataques con su tipo elemental + Notas de origen */}
+        <div className="home-board__col">
+          <div className="home-species-bar">
+            <div className="actions">
+              {dexNum && <span className="home-species-bar__num">{dexNum}</span>}
+              <strong>{activeMega ? activeMega.name : speciesName}</strong>
+              {!activeMega && form && form.form_key !== 'base' && <span className="small muted">({form.name})</span>}
+              {activeMega && <span className="pill pill--gold">{activeMega.label}</span>}
+            </div>
+            <div className="actions">
+              {types.map((t) => <TypeBadge key={t} type={t} />)}
+            </div>
           </div>
 
-          <p className="muted">
-            {speciesName}
-            {form && form.form_key !== 'base' ? ` (${form.name})` : ''}
-            {activeSnapshot
-              ? ` · Etapa: ${activeSnapshot.label}`
-              : shownEntry.stage_label
-                ? ` · Etapa: ${String(shownEntry.stage_label)}`
-                : ''}
-          </p>
+          <div className="panel">
+            <h2>Movimientos</h2>
+            {resolvedMoves.length === 0 ? (
+              <p className="muted small">No hay movimientos registrados.</p>
+            ) : (
+              <ul className="home-moves-list">
+                {resolvedMoves.map(({ display, info }, idx) => {
+                  const mType = info.type ?? 'normal';
+                  const mSolid = typeSolidFor(mType);
+                  const mTypeEs = info.type ? (TYPE_NAME_ES[info.type] ?? info.type) : '—';
+                  const catLabel = info.category ? MOVE_CATEGORY_LABEL[info.category] : null;
+                  return (
+                    <li
+                      key={`${display}-${idx}`}
+                      className="home-move-row"
+                      style={{ ['--move-color' as string]: mSolid }}
+                    >
+                      <span className="home-move-row__type" title={mTypeEs}>
+                        <TypeIcon type={mType} size={15} framed={false} />
+                        <span>{mTypeEs}</span>
+                      </span>
+                      <span className="home-move-row__name">{display}</span>
+                      {catLabel && <span className="home-move-row__cat">{catLabel}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
 
-          <div className="actions">
-            {types.map((t) => <TypeBadge key={t} type={t} />)}
-            {animSprite && (
+          <div className="panel">
+            <h2>Datos de aventura</h2>
+            <dl className="facts">
+              <dt>Locke</dt><dd>{String(locke?.title ?? '—')}</dd>
+              <dt>Etapa</dt>
+              <dd>
+                {activeSnapshot?.label ??
+                  (shownEntry.stage_label ? String(shownEntry.stage_label) : 'Actual')}
+              </dd>
+              <dt>Estado</dt><dd>{isDead ? 'Caído en combate' : 'Activo'}</dd>
+              {isDead && Boolean(entry.death_note) && (<><dt>Nota de caída</dt><dd>{String(entry.death_note)}</dd></>)}
+              <dt>Visibilidad</dt><dd>{VISIBILITY_LABEL[visibility] ?? visibility}</dd>
+              <dt>Origen</dt>
+              <dd>
+                {entry.source === 'launcher'
+                  ? 'LockeLauncher'
+                  : entry.source === 'import'
+                    ? 'Importado'
+                    : 'Manual'}
+              </dd>
+            </dl>
+          </div>
+        </div>
+
+        {/* ZONA DERECHA: Modelo / Sprite del Pokémon + acciones */}
+        <div className="home-board__col home-board__visual">
+          <div className="home-visual-card" style={heroStyle}>
+            <button
+              type="button"
+              className="home-stage home-stage--tall"
+              onClick={() => animSprite && setPlaying((n) => n + 1)}
+              title={animSprite ? 'Pulsa para reproducir animación' : speciesName}
+            >
+              {shownSprite ? (
+                <img
+                  key={`${playing}-${shownSprite}`}
+                  src={shownSprite}
+                  alt={speciesName}
+                  onError={() => {
+                    if (playing && animSprite) setPlaying(0);
+                    else onStaticError();
+                  }}
+                />
+              ) : (
+                <span className="muted small">Sin sprite</span>
+              )}
+            </button>
+
+            <div className="actions" style={{ justifyContent: 'center' }}>
+              {animSprite && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => setPlaying((n) => n + 1)}
+                >
+                  <PlayIcon size={13} />
+                  <span>{playing ? 'Animando…' : 'Ver animado'}</span>
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => setPlaying((n) => n + 1)}
+                className="btn btn--secondary btn--sm"
+                onClick={() => void copyPokepaste()}
               >
-                <PlayIcon size={13} />
-                <span>Animación</span>
+                <FileIcon size={13} />
+                <span>{copiedPaste ? '¡Copiado!' : 'Copiar Pokepaste'}</span>
               </button>
-            )}
-          </div>
+            </div>
 
-          <div className="actions">
-            <Link to={`/lockes/${lockeId}`} className="btn btn--secondary btn--sm">
-              Volver al locke
-            </Link>
             {mine !== false && (
-              <>
+              <div className="actions" style={{ justifyContent: 'center' }}>
                 <Link to={`/lockes/${lockeId}/pokemon/${entryId}/editar`} className="btn btn--primary btn--sm">
                   <EditIcon size={14} />
                   <span>Editar</span>
@@ -311,7 +627,7 @@ export function EntryDetail() {
                   <TrashIcon size={14} />
                   <span>Papelera</span>
                 </button>
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -335,43 +651,10 @@ export function EntryDetail() {
         </form>
       )}
 
-      {/* Grid de datos estilo Pokémon HOME */}
+      {/* Reconocimientos e historial */}
       <div className="home-grid">
         <div className="panel">
-          <h2>Perfil y combate</h2>
-          <dl className="facts">
-            <dt>Especie</dt><dd>{speciesName}</dd>
-            <dt>Naturaleza</dt><dd>{shownEntry.nature ? String(shownEntry.nature) : '—'}</dd>
-            <dt>Habilidad</dt><dd>{shownEntry.ability ? String(shownEntry.ability) : '—'}</dd>
-            <dt>Objeto equipado</dt><dd>{shownEntry.held_item ? String(shownEntry.held_item) : 'Ninguno'}</dd>
-            {Boolean(shownEntry.tera_type) && (<><dt>Teratipo</dt><dd>{String(shownEntry.tera_type)}</dd></>)}
-            <dt>Estado</dt><dd>{isDead ? 'Caído en combate' : 'Activo'}</dd>
-            {isDead && Boolean(entry.death_note) && (<><dt>Nota de caída</dt><dd>{String(entry.death_note)}</dd></>)}
-            <dt>Visibilidad</dt><dd>{VISIBILITY_LABEL[visibility] ?? visibility}</dd>
-            <dt>Origen</dt>
-            <dd>
-              {entry.source === 'launcher'
-                ? 'LockeLauncher'
-                : entry.source === 'import'
-                  ? 'Importado'
-                  : 'Manual'}
-            </dd>
-          </dl>
-        </div>
-
-        <div className="panel">
-          <h2>Movimientos</h2>
-          {moves.length === 0 ? (
-            <p className="muted small">No hay movimientos registrados.</p>
-          ) : (
-            <ul className="home-moves">
-              {moves.map((m, idx) => (
-                <li key={`${m}-${idx}`} className="home-move">{m}</li>
-              ))}
-            </ul>
-          )}
-
-          <h2 style={{ marginTop: 8 }}>Reconocimientos ({medals.length})</h2>
+          <h2>Reconocimientos ({medals.length})</h2>
           {medals.length === 0 ? (
             <p className="muted small">Sin medallas otorgadas todavía.</p>
           ) : (
@@ -388,92 +671,47 @@ export function EntryDetail() {
             </ul>
           )}
         </div>
-      </div>
 
-      {/* Estadísticas, IVs y EVs */}
-      <div className="panel">
-        <div className="section-head">
-          <h2>Estadísticas, IV y EV</h2>
-          {evTotal !== null && <span className="pill">Total EV: {evTotal}/510</span>}
-        </div>
-        {stats || ivs || evs ? (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Stat</th>
-                  <th>Valor</th>
-                  <th style={{ width: '40%' }}>Proporción</th>
-                  <th style={{ textAlign: 'right' }}>IV</th>
-                  <th style={{ textAlign: 'right' }}>EV</th>
-                </tr>
-              </thead>
-              <tbody>
-                {STATS.map(({ key, label }) => {
-                  const val = stats?.[key];
-                  const pct = typeof val === 'number' ? Math.min(100, Math.round((val / 300) * 100)) : 0;
-                  return (
-                    <tr key={key}>
-                      <td><strong>{label}</strong></td>
-                      <td>{val ?? '—'}</td>
-                      <td>
-                        <div className="home-stat-bar">
-                          <div className="home-stat-bar__fill" style={{ width: `${pct}%` }} />
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>{ivs?.[key] ?? '–'}</td>
-                      <td style={{ textAlign: 'right' }}>{evs?.[key] ?? '–'}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted small">Esta ficha aún no incluye estadísticas detalladas.</p>
-        )}
-      </div>
-
-      {/* Historial de etapas y evoluciones */}
-      <div className="panel">
-        <h2>Historial de etapas y evoluciones</h2>
-        {versions.length === 0 ? (
-          <p className="muted small">
-            Los cambios de etapa, nivel o evolución enviados desde LockeLauncher o editados aquí aparecerán en esta línea temporal.
-          </p>
-        ) : (
-          <ol className="timeline">
-            {versions.map((v, idx) => {
-              const prev = idx > 0 ? versions[idx - 1].snapshot : null;
-              const changes = diffSnapshots(prev, v.snapshot);
-              const stage = typeof v.snapshot?.stage_label === 'string' ? v.snapshot.stage_label : null;
-              return (
-                <li key={v.id} className="timeline__item">
-                  <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-                    <div className="actions">
-                      <strong>{EVENT_LABEL[v.event] ?? v.event}</strong>
-                      {stage && <span className="pill">{stage}</span>}
+        <div className="panel">
+          <h2>Historial de etapas y evoluciones</h2>
+          {versions.length === 0 ? (
+            <p className="muted small">
+              Los cambios de etapa, nivel o evolución enviados desde LockeLauncher o editados aquí aparecerán en esta línea temporal.
+            </p>
+          ) : (
+            <ol className="timeline">
+              {versions.map((v, idx) => {
+                const prev = idx > 0 ? versions[idx - 1].snapshot : null;
+                const changes = diffSnapshots(prev, v.snapshot);
+                const stage = typeof v.snapshot?.stage_label === 'string' ? v.snapshot.stage_label : null;
+                return (
+                  <li key={v.id} className="timeline__item">
+                    <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                      <div className="actions">
+                        <strong>{EVENT_LABEL[v.event] ?? v.event}</strong>
+                        {stage && <span className="pill">{stage}</span>}
+                      </div>
+                      <span className="muted small">
+                        {new Date(v.created_at).toLocaleString('es-ES')}
+                      </span>
                     </div>
-                    <span className="muted small">
-                      {new Date(v.created_at).toLocaleString('es-ES')}
-                    </span>
-                  </div>
-                  {changes.length === 0 ? (
-                    <p className="muted small">Registro inicial #{v.seq}</p>
-                  ) : (
-                    <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-                      {changes.map((c) => (
-                        <li key={c.field}>
-                          <strong>{c.label}:</strong> {showValue(c.from)} → {showValue(c.to)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
+                    {changes.length === 0 ? (
+                      <p className="muted small">Registro inicial #{v.seq}</p>
+                    ) : (
+                      <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+                        {changes.map((c) => (
+                          <li key={c.field}>
+                            <strong>{c.label}:</strong> {showValue(c.from)} → {showValue(c.to)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
       </div>
     </section>
   );

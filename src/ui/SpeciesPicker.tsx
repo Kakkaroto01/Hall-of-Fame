@@ -45,8 +45,9 @@ export function SpeciesPicker({
     : options.find((f) => f.form_key === 'base')?.id ?? options[0]?.id ?? '';
 
   useEffect(() => {
+    if (forms.length === 0 && initialFormId) return;
     onChange(chosen || null);
-  }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosen, forms.length, initialFormId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="stack">

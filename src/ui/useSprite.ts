@@ -1,17 +1,32 @@
 import { useEffect, useState } from 'react';
-import { firstLoadable } from '../catalog/sprites';
 
-/** Devuelve la primera URL que cargue (o `override` si se fija un sprite propio). */
-export function useSprite(candidates: string[], override?: string | null): { url: string | null; loading: boolean } {
+/**
+ * Devuelve la primera URL de la lista junto con un manejador `onError` para avanzar
+ * al siguiente candidato sin bloquear ni saturar la red con precargas paralelas.
+ */
+export function useSprite(
+  candidates: string[],
+  override?: string | null,
+): { url: string | null; loading: boolean; onError: () => void } {
   const key = candidates.join('|');
-  const [state, setState] = useState<{ url: string | null; loading: boolean }>({ url: override ?? null, loading: !override });
+  const [idx, setIdx] = useState(0);
+
   useEffect(() => {
-    if (override) { setState({ url: override, loading: false }); return; }
-    let cancelled = false;
-    setState({ url: null, loading: true });
-    firstLoadable(candidates).then((url) => { if (!cancelled) setState({ url, loading: false }); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setIdx(0);
   }, [key, override]);
-  return state;
+
+  if (override) {
+    return {
+      url: override,
+      loading: false,
+      onError: () => {},
+    };
+  }
+
+  const url = candidates[idx] ?? null;
+  return {
+    url,
+    loading: false,
+    onError: () => setIdx((prev) => (prev + 1 <= candidates.length ? prev + 1 : prev)),
+  };
 }
