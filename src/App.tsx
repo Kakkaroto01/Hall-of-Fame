@@ -6,6 +6,7 @@ import { Shell } from './layout/Shell';
 import { Login } from './pages/Login';
 import { OwnerOnly } from './domain/useOwner';
 import { HallDoors } from './ui/HallDoors';
+import { MotionRoot } from './ui/motion';
 
 // Code-splitting por rutas para acelerar la carga inicial en móvil y escritorio
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
@@ -124,12 +125,14 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 export default function App() {
   return (
-    <HashRouter>
-      <ErrorBoundary>
-        <AuthProvider>
-          <Gate />
-        </AuthProvider>
-      </ErrorBoundary>
-    </HashRouter>
+    <MotionRoot>
+      <HashRouter>
+        <ErrorBoundary>
+          <AuthProvider>
+            <Gate />
+          </AuthProvider>
+        </ErrorBoundary>
+      </HashRouter>
+    </MotionRoot>
   );
 }

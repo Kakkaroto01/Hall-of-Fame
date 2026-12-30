@@ -22,6 +22,7 @@ import { PokemonCard } from '../ui/PokemonCard';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { EmptyState } from '../ui/EmptyState';
 import { StageStepper } from '../ui/StageStepper';
+import { CardDeal } from '../ui/motion';
 import {
   CameraIcon,
   CrownIcon,
@@ -275,7 +276,7 @@ export function LockeDetail() {
     navigate('/lockes');
   };
 
-  const renderCard = (e: LocalRow) => {
+  const renderCard = (e: LocalRow, idx = 0) => {
     const entryId = String(e.id);
     const inLeague = teamIds.has(entryId);
     const medals = medalsOf(entryId);
@@ -288,7 +289,7 @@ export function LockeDetail() {
       : undefined;
 
     return (
-      <div key={`${activeView}-${entryId}`} className="cardwrap">
+      <CardDeal key={`${activeView}-${entryId}`} index={idx} className="cardwrap">
         {isMvp && (
           <p className="mvp-tag">
             <CrownIcon size={13} />
@@ -308,7 +309,7 @@ export function LockeDetail() {
             </button>
           </div>
         )}
-      </div>
+      </CardDeal>
     );
   };
 

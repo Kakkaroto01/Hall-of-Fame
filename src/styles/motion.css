@@ -1,0 +1,255 @@
+/* Sistema de animaciones GPU (60 FPS, respeta prefers-reduced-motion) */
+
+/* Motas doradas flotantes en las cámaras del Santuario */
+.hof-motes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.home-banner > *:not(.hof-motes),
+.hall__hero > *:not(.hof-motes),
+.parade > *:not(.hof-motes),
+.podium-arena > *:not(.hof-motes),
+.auth__visual > *:not(.hof-motes) {
+  position: relative;
+  z-index: 1;
+}
+
+.hof-mote {
+  position: absolute;
+  bottom: -8px;
+  left: var(--x, 50%);
+  width: var(--s, 4px);
+  height: var(--s, 4px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 190, 0.95) 0%, rgba(233, 183, 82, 0.45) 55%, transparent 78%);
+  box-shadow: 0 0 8px rgba(248, 216, 133, 0.45);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: hof-mote-rise var(--d, 9s) linear infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.hof-mote--teal {
+  background: radial-gradient(circle, rgba(165, 252, 238, 0.9) 0%, rgba(52, 203, 182, 0.38) 55%, transparent 78%);
+  box-shadow: 0 0 8px rgba(52, 203, 182, 0.42);
+}
+
+@keyframes hof-mote-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--op, 0.72);
+  }
+  72% {
+    opacity: var(--op, 0.6);
+  }
+  100% {
+    transform: translate3d(var(--drift, 18px), -280px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* Destello metálico champán en botones dorados */
+.btn--gold {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn--gold::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.42) 48%,
+    transparent 68%
+  );
+  transform: translateX(-130%);
+  pointer-events: none;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn--gold:hover:not(:disabled)::after {
+  transform: translateX(130%);
+}
+
+/* Brillo sutil periódico en etiquetas MVP */
+.mvp-tag {
+  overflow: hidden;
+}
+
+.mvp-tag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.62) 50%,
+    transparent 72%
+  );
+  transform: translateX(-140%);
+  pointer-events: none;
+  animation: hof-sheen-sweep 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes hof-sheen-sweep {
+  0%, 62% { transform: translateX(-140%); }
+  100% { transform: translateX(140%); }
+}
+
+/* Levitación suave de Pokémon en el pedestal (EntryDetail y Ceremonia) */
+@keyframes hof-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -6px, 0); }
+}
+
+.home-stage img {
+  animation: hof-float 3.8s ease-in-out infinite;
+}
+
+.home-stage:hover img {
+  animation-play-state: paused;
+}
+
+.parade__hero-img {
+  animation:
+    parade-mon-enter 0.52s cubic-bezier(0.2, 0.9, 0.25, 1) both,
+    hof-float 3.4s ease-in-out 0.52s infinite;
+}
+
+/* Crecimiento GPU en barras de tipos de Rankings */
+@keyframes hof-bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.type-bar__fill {
+  transform-origin: left center;
+  animation: hof-bar-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.type-bar:nth-child(2) .type-bar__fill { animation-delay: 0.06s; }
+.type-bar:nth-child(3) .type-bar__fill { animation-delay: 0.12s; }
+.type-bar:nth-child(4) .type-bar__fill { animation-delay: 0.18s; }
+.type-bar:nth-child(5) .type-bar__fill { animation-delay: 0.24s; }
+.type-bar:nth-child(6) .type-bar__fill { animation-delay: 0.3s; }
+
+/* Destello en la placa de las Puertas del Salón */
+.hof-doors__label {
+  position: relative;
+  overflow: hidden;
+}
+
+.hof-doors__label::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(255, 244, 200, 0.55) 50%,
+    transparent 75%
+  );
+  transform: translateX(-140%);
+  animation: hof-door-label-sheen 2s ease-out forwards;
+}
+
+@keyframes hof-door-label-sheen {
+  0%, 15% { transform: translateX(-140%); }
+  65%, 100% { transform: translateX(140%); }
+}
+
+/* Transición fluida del polígono hexagonal */
+.hex-radar__poly {
+  transition:
+    points 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    fill 0.28s ease,
+    stroke 0.28s ease;
+}
+
+/* Destellos estrella animados en cartas Shiny */
+@keyframes hof-twinkle {
+  0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.2; }
+  50% { transform: scale(1.15) rotate(45deg); opacity: 0.95; }
+}
+
+.hof-stage__glint {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  z-index: 2;
+  color: #fff6cf;
+  filter: drop-shadow(0 0 6px rgba(248, 216, 133, 0.9));
+  pointer-events: none;
+  animation: hof-twinkle 2.8s ease-in-out infinite;
+}
+
+.hof-stage__glint--a {
+  top: 14px;
+  left: 14px;
+  animation-delay: 0s;
+}
+
+.hof-stage__glint--b {
+  bottom: 16px;
+  right: 16px;
+  width: 11px;
+  height: 11px;
+  animation-delay: 1.4s;
+}
+
+/* Indicador activo deslizante en la barra lateral (Motion layoutId) */
+.nav__active-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-line);
+  z-index: -1;
+}
+
+.nav__active-bar {
+  position: absolute;
+  left: -1px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--primary);
+}
+
+.nav__link.is-active--motion {
+  background: transparent;
+  border-color: transparent;
+}
+
+.nav__link.is-active--motion::before {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hof-motes,
+  .mvp-tag::after,
+  .btn--gold::after {
+    display: none !important;
+  }
+
+  .hof-stage__glint {
+    animation: none !important;
+    opacity: 0.72;
+  }
+
+  .home-stage img,
+  .parade__hero-img,
+  .type-bar__fill {
+    animation: none !important;
+  }
+}

@@ -71,16 +71,22 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'mouse' || flipped) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const el = cardRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width;
-    const py = (e.clientY - rect.top) / rect.height;
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const hyp = Math.min(1, Math.hypot(px - 0.5, py - 0.5) * 1.9);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
     el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-    el.style.setProperty('--rx', `${((0.5 - py) * 6).toFixed(2)}deg`);
-    el.style.setProperty('--ry', `${((px - 0.5) * 6).toFixed(2)}deg`);
+    el.style.setProperty('--bg-x', `${(37 + px * 26).toFixed(1)}%`);
+    el.style.setProperty('--bg-y', `${(33 + py * 34).toFixed(1)}%`);
+    el.style.setProperty('--hyp', hyp.toFixed(3));
+    if (!reduced) {
+      el.style.setProperty('--rx', `${((0.5 - py) * 11).toFixed(2)}deg`);
+      el.style.setProperty('--ry', `${((px - 0.5) * 11).toFixed(2)}deg`);
+    }
     el.dataset.hovering = 'true';
   };
 
@@ -90,6 +96,9 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
     el.dataset.hovering = 'false';
     el.style.setProperty('--rx', '0deg');
     el.style.setProperty('--ry', '0deg');
+    el.style.setProperty('--hyp', '0');
+    el.style.setProperty('--bg-x', '50%');
+    el.style.setProperty('--bg-y', '50%');
   };
 
   const title = data.nickname || data.speciesName;
@@ -159,10 +168,18 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
             </button>
             {data.dead && <span className="hof-ribbon">Caído</span>}
             {data.shiny && (
-              <span className="hof-shiny">
-                <SparkleDotIcon size={12} />
-                <span>Shiny</span>
-              </span>
+              <>
+                <span className="hof-stage__glint hof-stage__glint--a" aria-hidden="true">
+                  <SparkleDotIcon size={14} />
+                </span>
+                <span className="hof-stage__glint hof-stage__glint--b" aria-hidden="true">
+                  <SparkleDotIcon size={11} />
+                </span>
+                <span className="hof-shiny">
+                  <SparkleDotIcon size={12} />
+                  <span>Shiny</span>
+                </span>
+              </>
             )}
           </div>
 
@@ -215,6 +232,7 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
               </button>
             )}
           </div>
+          <span className="hof-foil" aria-hidden="true" />
           <span className="hof-glare" aria-hidden="true" />
         </section>
 

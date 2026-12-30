@@ -8,6 +8,7 @@ import {
 } from '../lib/firebase';
 import { BrandCrest } from '../ui/Icons';
 import { ThemeToggle } from '../ui/useTheme';
+import { AmbientMotes } from '../ui/AmbientMotes';
 
 export function Login() {
   const [identifier, setIdentifier] = useState('');
@@ -44,6 +45,7 @@ export function Login() {
   return (
     <section className="auth">
       <aside className="auth__visual" aria-hidden="true">
+        <AmbientMotes count={6} />
         <div className="auth__visual-brand">
           <span className="brand__badge">
             <BrandCrest size={26} />

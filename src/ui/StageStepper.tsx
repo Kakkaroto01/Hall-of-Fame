@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { m } from 'motion/react';
 import { ArrowLeftIcon, ChevronRightIcon } from './Icons';
 
 export interface StepperItem {
@@ -65,13 +66,28 @@ export function StageStepper({
                 role="tab"
                 aria-selected={active}
                 className="stepper__pill"
+                style={{ position: 'relative', overflow: 'hidden', background: active ? 'transparent' : undefined, borderColor: active ? 'transparent' : undefined }}
                 data-active={active}
                 data-past={i < activeIdx}
                 onClick={() => onSelect(it.key)}
               >
-                <span className="stepper__idx num">{i + 1}</span>
-                <span>{it.label}</span>
-                {it.badge !== undefined && <span className="stepper__badge num">{it.badge}</span>}
+                {active && (
+                  <m.span
+                    layoutId="stepper-active-pill"
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: 'inherit',
+                      background: 'var(--primary)',
+                      zIndex: 0,
+                    }}
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                  />
+                )}
+                <span className="stepper__idx num" style={{ position: 'relative', zIndex: 1 }}>{i + 1}</span>
+                <span style={{ position: 'relative', zIndex: 1 }}>{it.label}</span>
+                {it.badge !== undefined && <span className="stepper__badge num" style={{ position: 'relative', zIndex: 1 }}>{it.badge}</span>}
               </button>
             );
           })}

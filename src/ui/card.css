@@ -14,6 +14,9 @@
   --type-solid: #8a8572;
   --mx: 50%;
   --my: 50%;
+  --bg-x: 50%;
+  --bg-y: 50%;
+  --hyp: 0;
   --rx: 0deg;
   --ry: 0deg;
   --card-bg: linear-gradient(162deg, #ffffff 0%, color-mix(in srgb, var(--tint) 38%, #f8fafc) 100%);
@@ -103,48 +106,117 @@
   overflow: hidden;
 }
 
-/* Brillo holográfico especular interactivo en cartas foil (Shiny / MVP) */
+/* =========================================================
+   Shader holográfico multicapa estilo pokemon-cards-css
+   (etched rainbow en MVP / cosmos starlight en Shiny)
+   ========================================================= */
+.hof-foil {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  transition: opacity 0.3s ease;
+}
+
 .hof-glare {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
+  z-index: 4;
   transition: opacity 0.28s ease;
   background: radial-gradient(
-    circle 220px at var(--mx) var(--my),
-    rgba(255, 255, 255, 0.26),
-    transparent 65%
+    farthest-corner circle at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.32) 8%,
+    rgba(255, 255, 255, 0.1) 30%,
+    transparent 74%
   );
   mix-blend-mode: overlay;
 }
 
 .hof-card[data-hovering='true'] .hof-glare {
-  opacity: 1;
+  opacity: 0.92;
 }
 
 .hof-card[data-foil='true'] .hof-face {
-  border-color: rgba(233, 183, 82, 0.68);
+  border-color: rgba(233, 183, 82, 0.72);
   box-shadow:
-    0 18px 34px -12px rgba(198, 134, 23, 0.34),
-    inset 0 0 0 1px rgba(248, 216, 133, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    0 18px 36px -12px rgba(198, 134, 23, 0.38),
+    inset 0 0 0 1px rgba(248, 216, 133, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+/* MVP / Champion: Etched Secret Rare Rainbow Foil */
+.hof-card[data-foil='true'] .hof-foil {
+  background-image:
+    url('/art/holo-etched.webp'),
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 118, 118, 0.52) 0%,
+      rgba(255, 224, 118, 0.52) 14%,
+      rgba(110, 238, 184, 0.52) 28%,
+      rgba(112, 186, 255, 0.52) 42%,
+      rgba(196, 136, 255, 0.52) 56%,
+      rgba(255, 118, 118, 0.52) 70%
+    );
+  background-size: 240px 240px, 260% 260%;
+  background-position: var(--bg-x) var(--bg-y), var(--bg-x) var(--bg-y);
+  background-blend-mode: overlay, normal;
+  mix-blend-mode: color-dodge;
+  filter: brightness(0.95) contrast(1.15) saturate(1.15);
+  opacity: 0.14;
+}
+
+.hof-card[data-foil='true'][data-hovering='true'] .hof-foil {
+  opacity: calc(0.3 + var(--hyp) * 0.28);
+}
+
+/* Shiny: Cosmos Starlight Holofoil (prioridad sobre etched) */
+.hof-card[data-shiny='true'] .hof-foil {
+  background-image:
+    url('/art/holo-cosmos.webp'),
+    linear-gradient(
+      115deg,
+      rgba(255, 220, 128, 0.65),
+      rgba(95, 230, 211, 0.58),
+      rgba(182, 148, 255, 0.58),
+      rgba(255, 168, 206, 0.55),
+      rgba(255, 220, 128, 0.65)
+    );
+  background-size: 220px 220px, 280% 280%;
+  background-position: var(--bg-x) var(--bg-y), var(--bg-x) var(--bg-y);
+  background-blend-mode: screen, normal;
+  mix-blend-mode: color-dodge;
+  filter: brightness(1.04) contrast(1.25) saturate(1.2);
+  opacity: 0.18;
+}
+
+.hof-card[data-shiny='true'][data-hovering='true'] .hof-foil {
+  opacity: calc(0.34 + var(--hyp) * 0.34);
 }
 
 .hof-card[data-foil='true'] .hof-glare {
-  background:
-    conic-gradient(
-      from 120deg at var(--mx) var(--my),
-      rgba(255, 216, 125, 0.28),
-      rgba(95, 230, 211, 0.22),
-      rgba(167, 139, 250, 0.2),
-      rgba(255, 216, 125, 0.28)
-    );
-  mix-blend-mode: soft-light;
+  background: radial-gradient(
+    farthest-corner circle at var(--mx) var(--my),
+    rgba(255, 248, 215, 0.42) 6%,
+    rgba(255, 220, 140, 0.14) 28%,
+    rgba(10, 16, 28, 0.12) 78%
+  );
+  mix-blend-mode: overlay;
 }
 
 .hof-card[data-foil='true'][data-hovering='true'] .hof-glare {
-  opacity: 0.9;
+  opacity: 0.95;
+}
+
+/* Mantener controles y textos por encima del halo foil con nítido contraste */
+.hof-card__foot,
+.hof-id {
+  position: relative;
+  z-index: 5;
 }
 
 .hof-face--back {
@@ -610,10 +682,6 @@
   .hof-card[data-flipped='true'] .hof-card__inner {
     transform: none !important;
     transition: none !important;
-  }
-
-  .hof-glare {
-    display: none;
   }
 
   .hof-face {

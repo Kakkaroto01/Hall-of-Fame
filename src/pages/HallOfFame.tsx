@@ -16,6 +16,8 @@ import { EmptyState } from '../ui/EmptyState';
 import { TypeBadge } from '../ui/TypeBadge';
 import { TypeIcon } from '../ui/TypeIcon';
 import { Medal } from '../ui/Medal';
+import { AmbientMotes } from '../ui/AmbientMotes';
+import { CardDeal } from '../ui/motion';
 import { TYPE_NAME_ES, typeSolidFor } from '../ui/typeStyle';
 import {
   ArrowLeftIcon,
@@ -199,6 +201,7 @@ export function HallOfFame() {
 
     return (
       <section className="parade" role="dialog" aria-modal="true" aria-label="Presentación del Hall of Fame">
+        <AmbientMotes count={7} />
         <header className="parade__top">
           <p className="parade__kicker">Salón de la Fama</p>
           <h1 className="parade__title">{String(locke.title ?? 'Hall of Fame')}</h1>
@@ -396,11 +399,11 @@ export function HallOfFame() {
     );
   }
 
-  const renderCard = (e: (typeof entries)[number]) => {
+  const renderCard = (e: (typeof entries)[number], idx = 0) => {
     const medals = medalsOf(e.id);
     const mvp = isMvpOf(e.id);
     return (
-      <div key={e.id} className="cardwrap">
+      <CardDeal key={e.id} index={idx} className="cardwrap">
         {mvp && (
           <p className="mvp-tag">
             <CrownIcon size={13} />
@@ -408,7 +411,7 @@ export function HallOfFame() {
           </p>
         )}
         <PokemonCard data={cardForEntry(e, locke, medals)} detailHref={`/lockes/${lockeId}/pokemon/${e.id}`} />
-      </div>
+      </CardDeal>
     );
   };
 
@@ -422,6 +425,7 @@ export function HallOfFame() {
       />
 
       <div className="hall__hero">
+        <AmbientMotes count={7} />
         <div className="page__head">
           <div className="page__title-group">
             <div className="actions">

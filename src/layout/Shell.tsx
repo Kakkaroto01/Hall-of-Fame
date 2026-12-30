@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { m } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
 import { db, syncState, type SyncState } from '../db/local';
+import { HOF_EASE } from '../ui/motion';
 import {
   AlertIcon,
   BarChartIcon,
@@ -128,8 +130,9 @@ function initialsOf(name?: string | null): string {
 export function Shell() {
   const { profile, signOut } = useAuth();
   const [more, setMore] = useState(false);
+  const location = useLocation();
 
-  const renderLink = (item: NavItem, mobile = false) => {
+  const renderLink = (item: NavItem, mobile = false, animatedSidebar = false) => {
     const { Icon } = item;
     return (
       <NavLink
@@ -137,10 +140,25 @@ export function Shell() {
         to={item.to}
         end={item.end}
         onClick={() => setMore(false)}
-        className={({ isActive }: { isActive: boolean }) => 'nav__link' + (isActive ? ' is-active' : '')}
+        className={({ isActive }: { isActive: boolean }) =>
+          'nav__link' + (isActive ? (animatedSidebar ? ' is-active is-active--motion' : ' is-active') : '')
+        }
       >
-        <Icon size={mobile ? 19 : 18} />
-        <span>{mobile && item.mobileLabel ? item.mobileLabel : item.label}</span>
+        {({ isActive }: { isActive: boolean }) => (
+          <>
+            {animatedSidebar && isActive && (
+              <m.span
+                layoutId="side-active-pill"
+                className="nav__active-bg"
+                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+              >
+                <span className="nav__active-bar" />
+              </m.span>
+            )}
+            <Icon size={mobile ? 19 : 18} />
+            <span>{mobile && item.mobileLabel ? item.mobileLabel : item.label}</span>
+          </>
+        )}
       </NavLink>
     );
   };
@@ -160,10 +178,10 @@ export function Shell() {
 
         <nav className="side__nav">
           <p className="side__section-label">Archivo</p>
-          {PRIMARY.map((item) => renderLink(item))}
+          {PRIMARY.map((item) => renderLink(item, false, true))}
           <hr />
           <p className="side__section-label">Comunidad</p>
-          {SECONDARY.map((item) => renderLink(item))}
+          {SECONDARY.map((item) => renderLink(item, false, true))}
         </nav>
 
         <div className="side__foot">
@@ -205,7 +223,14 @@ export function Shell() {
           <SyncChip compact />
         </header>
         <RejectedBanner />
-        <Outlet />
+        <m.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: HOF_EASE }}
+        >
+          <Outlet />
+        </m.div>
       </div>
 
       {more && (

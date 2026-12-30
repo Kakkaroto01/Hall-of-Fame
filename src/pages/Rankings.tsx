@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { m } from 'motion/react';
 import { db } from '../db/local';
 import { spriteCandidates } from '../catalog/sprites';
 import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { useSprite } from '../ui/useSprite';
 import { EmptyState } from '../ui/EmptyState';
+import { AmbientMotes } from '../ui/AmbientMotes';
+import { CountUp, HOF_EASE } from '../ui/motion';
 import { TypeIcon } from '../ui/TypeIcon';
 import { TYPE_NAME_ES, typeSolidFor } from '../ui/typeStyle';
 import { BarChartIcon, CrownIcon, SparkleDotIcon, TrophyIcon } from '../ui/Icons';
@@ -193,23 +196,23 @@ export function Rankings() {
             <ul className="kpi-grid">
               <li className="kpi">
                 <span className="kpi__label">Lockes registrados</span>
-                <strong className="kpi__value">{stats.totalLockes}</strong>
+                <strong className="kpi__value"><CountUp value={stats.totalLockes} /></strong>
               </li>
               <li className="kpi kpi--gold">
                 <span className="kpi__label">Victorias</span>
-                <strong className="kpi__value">{stats.wonCount}</strong>
+                <strong className="kpi__value"><CountUp value={stats.wonCount} /></strong>
               </li>
               <li className="kpi">
                 <span className="kpi__label">Supervivencia</span>
-                <strong className="kpi__value">{stats.survivalRate}%</strong>
+                <strong className="kpi__value"><CountUp value={stats.survivalRate} suffix="%" /></strong>
               </li>
               <li className="kpi kpi--gold">
                 <span className="kpi__label">Variocolor</span>
-                <strong className="kpi__value">{stats.shinyCount}</strong>
+                <strong className="kpi__value"><CountUp value={stats.shinyCount} /></strong>
               </li>
               <li className="kpi">
                 <span className="kpi__label">Medallas otorgadas</span>
-                <strong className="kpi__value">{stats.totalAwards}</strong>
+                <strong className="kpi__value"><CountUp value={stats.totalAwards} /></strong>
               </li>
             </ul>
 
@@ -347,12 +350,21 @@ export function Rankings() {
       ) : (
         <>
           <div className="podium-arena">
+            <AmbientMotes count={6} />
             <div className="podium">
               {podium.map((item, idx) => {
                 const rank = idx + 1;
+                const delay = rank === 3 ? 0.04 : rank === 2 ? 0.14 : 0.26;
                 const label = (item.entry.nickname as string | null) || item.speciesName;
                 return (
-                  <div key={item.entry.id} className="podium__slot" data-rank={rank}>
+                  <m.div
+                    key={item.entry.id}
+                    className="podium__slot"
+                    data-rank={rank}
+                    initial={{ opacity: 0, y: 28 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.48, delay, ease: HOF_EASE }}
+                  >
                     <Link
                       to={`/lockes/${item.entry.locke_id}/pokemon/${item.entry.id}`}
                       className="podium__card"
@@ -375,7 +387,7 @@ export function Rankings() {
                       </div>
                       <span className="podium__pts">{item.points} pts</span>
                     </Link>
-                  </div>
+                  </m.div>
                 );
               })}
             </div>

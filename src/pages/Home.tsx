@@ -7,6 +7,8 @@ import { useCatalogMaps } from '../domain/useCatalogMaps';
 import { triggerHallDoorsReplay } from '../ui/HallDoors';
 import { EmptyState } from '../ui/EmptyState';
 import { LockeCard } from '../ui/LockeCard';
+import { AmbientMotes } from '../ui/AmbientMotes';
+import { CountUp, Reveal } from '../ui/motion';
 import { ArrowLeftIcon, PlayIcon, PlusIcon, SparklesIcon, SwordsIcon, TrophyIcon } from '../ui/Icons';
 
 export function Home() {
@@ -77,6 +79,7 @@ export function Home() {
   return (
     <section className="page">
       <header className="home-banner">
+        <AmbientMotes count={7} />
         <div className="home-banner__content">
           <span className="home-banner__eyebrow">
             <TrophyIcon size={14} />
@@ -101,25 +104,25 @@ export function Home() {
         <ul className="home-banner__stats" aria-label="Resumen de tu archivo">
           <li className="home-banner__stat">
             <span className="home-banner__stat-label">Lockes</span>
-            <strong className="home-banner__stat-val">{lockes.length}</strong>
+            <strong className="home-banner__stat-val"><CountUp value={lockes.length} /></strong>
           </li>
           <li className="home-banner__stat">
             <span className="home-banner__stat-label">En curso</span>
-            <strong className="home-banner__stat-val">{active.length}</strong>
+            <strong className="home-banner__stat-val"><CountUp value={active.length} /></strong>
           </li>
           <li className="home-banner__stat home-banner__stat--gold">
             <span className="home-banner__stat-label">Victorias</span>
-            <strong className="home-banner__stat-val">{won.length}</strong>
+            <strong className="home-banner__stat-val"><CountUp value={won.length} /></strong>
           </li>
           <li className="home-banner__stat">
             <span className="home-banner__stat-label">Pokémon</span>
-            <strong className="home-banner__stat-val">{entries.length}</strong>
+            <strong className="home-banner__stat-val"><CountUp value={entries.length} /></strong>
           </li>
         </ul>
       </header>
 
       {spotlight && (
-        <div className="panel panel--gold spotlight">
+        <Reveal delay={0.08} className="panel panel--gold spotlight">
           <div className="spotlight__left">
             {spotlightMeta?.coverUrl && (
               <Link to={`/lockes/${spotlight.id}`} className="spotlight__cover" aria-hidden="true" tabIndex={-1}>
@@ -173,11 +176,11 @@ export function Home() {
               <span>Hall of Fame</span>
             </Link>
           </div>
-        </div>
+        </Reveal>
       )}
 
       {playedGames.length > 0 && (
-        <div className="panel">
+        <Reveal delay={0.14} className="panel">
           <div className="section-head">
             <h2 className="section-title">Estantería de ediciones jugadas</h2>
             <Link to="/lockes" className="btn btn--ghost btn--sm">
@@ -213,7 +216,7 @@ export function Home() {
               </li>
             ))}
           </ul>
-        </div>
+        </Reveal>
       )}
 
       <div className="section-head">

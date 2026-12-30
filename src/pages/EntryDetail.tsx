@@ -625,12 +625,14 @@ export function EntryDetail() {
                       className="home-move-row"
                       style={{ ['--move-color' as string]: mSolid }}
                     >
-                      <span className="home-move-row__type" title={mTypeEs}>
-                        <TypeIcon type={mType} size={15} framed={false} />
-                        <span>{mTypeEs}</span>
-                      </span>
+                      <div className="home-move-row__meta">
+                        <span className="home-move-row__type" title={mTypeEs}>
+                          <TypeIcon type={mType} size={13} framed={false} />
+                          <span>{mTypeEs}</span>
+                        </span>
+                        {catLabel && <span className="home-move-row__cat">{catLabel}</span>}
+                      </div>
                       <span className="home-move-row__name">{display}</span>
-                      {catLabel && <span className="home-move-row__cat">{catLabel}</span>}
                     </li>
                   );
                 })}
