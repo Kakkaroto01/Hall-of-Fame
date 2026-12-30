@@ -43,34 +43,51 @@ export function StatHexagon({
   ivs,
   evs,
   nature,
+  compareStats,
+  compareIvs,
+  compareEvs,
+  activeLabel,
+  compareLabel,
 }: {
   stats: StatBlock | null;
   ivs: StatBlock | null;
   evs: StatBlock | null;
   nature?: string | null;
+  compareStats?: StatBlock | null;
+  compareIvs?: StatBlock | null;
+  compareEvs?: StatBlock | null;
+  activeLabel?: string;
+  compareLabel?: string;
 }) {
   const initialMode: HexMode = stats ? 'stats' : ivs ? 'ivs' : 'evs';
   const [mode, setMode] = useState<HexMode>(initialMode);
   const nat = useMemo(() => natureModifiers(nature), [nature]);
 
   const activeBlock = mode === 'stats' ? stats : mode === 'ivs' ? ivs : evs;
+  const compareBlock = mode === 'stats' ? compareStats : mode === 'ivs' ? compareIvs : compareEvs;
 
   const maxScale = useMemo(() => {
     if (mode === 'ivs') return 31;
     if (mode === 'evs') return 252;
-    if (!stats) return 150;
-    const vals = Object.values(stats).map((v) => Number(v) || 0);
+    const vals = [
+      ...(stats ? Object.values(stats).map((v) => Number(v) || 0) : []),
+      ...(compareStats ? Object.values(compareStats).map((v) => Number(v) || 0) : []),
+    ];
+    if (vals.length === 0) return 150;
     return Math.max(80, Math.ceil(Math.max(...vals, 1) * 1.12));
-  }, [mode, stats]);
+  }, [mode, stats, compareStats]);
 
-  const radii = useMemo(() => {
-    if (!activeBlock) return VERTICES.map(() => 6);
+  const toRadii = (block?: StatBlock | null) => {
+    if (!block) return VERTICES.map(() => 6);
     return VERTICES.map((v) => {
-      const val = Math.max(0, Number(activeBlock[v.key]) || 0);
+      const val = Math.max(0, Number(block[v.key]) || 0);
       const ratio = Math.min(1, val / maxScale);
       return Math.max(6, ratio * RADIUS);
     });
-  }, [activeBlock, maxScale]);
+  };
+
+  const radii = useMemo(() => toRadii(activeBlock), [activeBlock, maxScale]);
+  const compareRadii = useMemo(() => toRadii(compareBlock), [compareBlock, maxScale]);
 
   const evTotal = evs ? VERTICES.reduce((acc, v) => acc + (Number(evs[v.key]) || 0), 0) : null;
   const fillClass =
@@ -110,9 +127,21 @@ export function StatHexagon({
         </div>
       </div>
 
+      {compareBlock && (
+        <div className="hex-legend" aria-label="Leyenda de comparación">
+          <span className="hex-legend__item">
+            <span className="hex-legend__swatch hex-legend__swatch--active" data-mode={mode} />
+            <span>{activeLabel ?? 'Etapa actual'}</span>
+          </span>
+          <span className="hex-legend__item">
+            <span className="hex-legend__swatch hex-legend__swatch--compare" />
+            <span>{compareLabel ?? 'Comparación'}</span>
+          </span>
+        </div>
+      )}
+
       <div className="hex-radar">
         <svg viewBox="0 0 360 314" className="hex-radar__svg" role="img" aria-label={`Hexágono de ${mode}`}>
-          {/* Rejillas concéntricas */}
           {[1, 0.66, 0.33].map((scale) => (
             <polygon
               key={scale}
@@ -121,21 +150,24 @@ export function StatHexagon({
             />
           ))}
 
-          {/* Radios desde el centro */}
           {VERTICES.map((v) => {
             const [x, y] = polarPoint(v.angleDeg, RADIUS);
             return <line key={v.key} x1={CX} y1={CY} x2={x} y2={y} className="hex-radar__axis" />;
           })}
 
-          {/* Polígono activo */}
+          {compareBlock && (
+            <polygon points={polygonPath(compareRadii)} className="hex-radar__poly hex-radar__poly--compare" />
+          )}
+
           {activeBlock && (
             <polygon points={polygonPath(radii)} className={`hex-radar__poly ${fillClass}`} />
           )}
 
-          {/* Etiquetas y valores por vértice */}
           {VERTICES.map((v) => {
             const [lx, ly] = polarPoint(v.angleDeg, RADIUS + 18);
             const rawVal = activeBlock ? Number(activeBlock[v.key]) : null;
+            const cmpVal = compareBlock ? Number(compareBlock[v.key]) : null;
+            const delta = rawVal !== null && cmpVal !== null ? rawVal - cmpVal : null;
             const isUp = nat?.up === v.key;
             const isDown = nat?.down === v.key;
             const labelClass = isUp
@@ -149,25 +181,17 @@ export function StatHexagon({
                 ? '—'
                 : mode === 'ivs'
                   ? `${ivJudgeLabel(rawVal)} (${rawVal})`
-                  : String(rawVal);
+                  : delta !== null && delta !== 0
+                    ? `${rawVal} (${delta > 0 ? `+${delta}` : delta})`
+                    : String(rawVal);
 
             return (
               <g key={v.key}>
-                <text
-                  x={lx}
-                  y={ly + v.dyOffset}
-                  textAnchor={v.anchor}
-                  className={labelClass}
-                >
+                <text x={lx} y={ly + v.dyOffset} textAnchor={v.anchor} className={labelClass}>
                   {v.label}
                   {isUp ? ' ▲' : isDown ? ' ▼' : ''}
                 </text>
-                <text
-                  x={lx}
-                  y={ly + v.dyOffset + 15}
-                  textAnchor={v.anchor}
-                  className="hex-radar__val"
-                >
+                <text x={lx} y={ly + v.dyOffset + 15} textAnchor={v.anchor} className="hex-radar__val">
                   {subText}
                 </text>
               </g>

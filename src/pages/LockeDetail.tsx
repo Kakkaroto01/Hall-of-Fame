@@ -21,6 +21,7 @@ import {
 import { PokemonCard } from '../ui/PokemonCard';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { EmptyState } from '../ui/EmptyState';
+import { StageStepper } from '../ui/StageStepper';
 import {
   CameraIcon,
   CrownIcon,
@@ -554,36 +555,17 @@ export function LockeDetail() {
         </div>
       </div>
 
-      {stageOptions.length > 1 && (
-        <div className="seg" role="tablist" aria-label="Etapas del locke">
-          {stageOptions.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              role="tab"
-              aria-selected={activeView === s.key}
-              onClick={() => setSelectedView(s.key)}
-            >
-              {s.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeView === 'league'}
-            onClick={() => setSelectedView('league')}
-          >
-            Equipo Liga ({teamMembers.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeView === 'all'}
-            onClick={() => setSelectedView('all')}
-          >
-            Todos ({entries.length})
-          </button>
-        </div>
+      {stageOptions.length > 0 && (
+        <StageStepper
+          items={[
+            ...stageOptions.map((s) => ({ key: s.key, label: s.label, badge: s.rows.length })),
+            { key: 'league', label: 'Equipo Liga', badge: teamMembers.length },
+            { key: 'all', label: 'Todos', badge: entries.length },
+          ]}
+          activeKey={activeView}
+          onSelect={setSelectedView}
+          ariaLabel="Etapas del locke"
+        />
       )}
 
       {entries.length === 0 ? (

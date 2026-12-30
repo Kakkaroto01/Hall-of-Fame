@@ -15,6 +15,7 @@ import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { EmptyState } from '../ui/EmptyState';
 import { TypeBadge } from '../ui/TypeBadge';
 import { TypeIcon } from '../ui/TypeIcon';
+import { Medal } from '../ui/Medal';
 import { TYPE_NAME_ES, typeSolidFor } from '../ui/typeStyle';
 import {
   ArrowLeftIcon,
@@ -509,15 +510,68 @@ export function HallOfFame() {
           )}
 
           {fallen.length > 0 && (
-            <>
-              <div className="section-head" style={{ marginTop: 10 }}>
-                <h2 className="section-title">
-                  <SkullIcon size={18} />
-                  <span>Caídos honorables</span>
-                </h2>
+            <section className="memorial-section" aria-label="Caídos honorables">
+              <div className="section-head">
+                <div>
+                  <h2 className="section-title">
+                    <SkullIcon size={18} />
+                    <span>Caídos honorables ({fallen.length})</span>
+                  </h2>
+                  <p className="muted small">
+                    Compañeros que dieron todo en la aventura y permanecen en la memoria del Salón.
+                  </p>
+                </div>
               </div>
-              <div className="cards">{fallen.map(renderCard)}</div>
-            </>
+              <ul className="memorial-grid">
+                {fallen.map((e) => {
+                  const form = resolveForm(e.form_id as string, e);
+                  const species = speciesNameOf(form);
+                  const title = (e.nickname as string | null) || species;
+                  const medals = medalsOf(e.id);
+                  const types = form ? [form.type1, form.type2].filter((t): t is string => Boolean(t)) : [];
+                  return (
+                    <li key={e.id}>
+                      <Link to={`/lockes/${lockeId}/pokemon/${e.id}`} className="memorial-card">
+                        <div className="memorial-card__portrait">
+                          <CeremonySprite
+                            pokeapiId={form?.pokeapi_id ?? 0}
+                            spriteSet={meta.spriteSet}
+                            generation={meta.generation}
+                            shiny={Boolean(e.is_shiny)}
+                            label={title}
+                          />
+                        </div>
+                        <div className="memorial-card__body">
+                          <div className="memorial-card__head">
+                            <h3>{title}</h3>
+                            {e.level != null && <span className="memorial-card__lvl num">NV. {String(e.level)}</span>}
+                          </div>
+                          <p className="memorial-card__sub">
+                            {[
+                              e.nickname ? species : null,
+                              e.stage_label ? `Etapa: ${String(e.stage_label)}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'Caído en combate'}
+                          </p>
+                          {Boolean(e.death_note) && (
+                            <p className="memorial-card__quote">«{String(e.death_note)}»</p>
+                          )}
+                          <div className="actions" style={{ gap: 6, marginTop: 2 }}>
+                            {types.map((t) => (
+                              <TypeIcon key={t} type={t} size={15} />
+                            ))}
+                            {medals.map((m, idx) => (
+                              <Medal key={`${m.key}-${idx}`} medalKey={m.key} label={m.label} size={20} />
+                            ))}
+                          </div>
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
         </>
       )}

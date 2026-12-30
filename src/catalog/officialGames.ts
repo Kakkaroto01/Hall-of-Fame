@@ -145,6 +145,14 @@ export const GAME_VISUALS: Record<string, GameVisualMeta> = {
 };
 
 export const VERSION_COVERS: Record<string, string> = {
+  // Gen 1
+  'dc87ac83-4d2a-52fc-8552-9fa26e0b28aa': '/covers/rojo.webp',
+  '032d6134-8fb5-548d-ab1c-e407e5157fae': '/covers/azul.webp',
+  'f60f6af2-264d-5f9d-813b-11813cbc5c20': '/covers/amarillo.webp',
+  // Gen 2
+  'ea622ae5-56e1-5484-a491-a9fc9629ec97': '/covers/oro.webp',
+  'f502e852-46d4-5987-8915-81e739245c40': '/covers/plata.webp',
+  '6ff94d14-7293-5459-9bd6-25cf842cd0af': '/covers/cristal.webp',
   // Gen 3 + Remakes
   'e4ea4466-ffce-5946-91c2-e909363a84af': '/covers/rubi.png',
   '09b21a14-dd50-57cc-9846-78b0df024251': '/covers/zafiro.png',
@@ -167,24 +175,46 @@ export const VERSION_COVERS: Record<string, string> = {
   '3ea93087-a49a-514c-a097-18425a282da2': '/covers/y.png',
   '0afeafbc-c2e3-5ee9-8ca1-41366b62faa2': '/covers/rubi-omega.png',
   'e4c4110f-654d-5daa-b642-e00ade110809': '/covers/zafiro-alfa.png',
-  // Gen 7
+  // Gen 7 + Remakes
   '6ff3ec65-c309-5507-bd04-208fce224e3e': '/covers/sol.png',
   '6cc449c3-4023-5687-a3d3-b21fda696c38': '/covers/luna.png',
   'fcdb3376-1830-52e1-bd5b-6da3ae171cb2': '/covers/ultrasol.png',
   '4c016759-d341-570c-b862-52adede1fa1c': '/covers/ultraluna.png',
-  // Gen 8
+  'a7f6eefd-9a88-59de-802a-b8c0a2550faa': '/covers/lets-go-pikachu.webp',
+  '9ec265d3-9563-5de5-bcbb-c4ec7048f24a': '/covers/lets-go-eevee.webp',
+  // Gen 8 + Remakes
   '06ab55c9-46da-5cc4-89e7-2655ddfe92ad': '/covers/espada.png',
   '55dc3ded-66a8-58cd-b048-0d3a2802a107': '/covers/escudo.png',
+  '08f05e41-3aea-5a60-a3e0-ae8e8391d5a5': '/covers/arceus.webp',
+  '086a14ec-8d8d-56f9-95e7-ab2cd433219e': '/covers/diamante-brillante.webp',
+  'd300c9ce-064b-507a-9bd3-69c9ef60a889': '/covers/perla-reluciente.webp',
+  // Gen 9
+  '986abcb1-842c-588b-a6b8-c30089038575': '/covers/escarlata.webp',
+  '47b29f8e-e940-5ca0-a1a4-4ca4c15ccc33': '/covers/purpura.webp',
+  '01a26b8f-7795-5ec1-b94e-6cfb608da277': '/covers/leyendas-za.webp',
   // Hackroms & Fangames
   'hr-usum-expanded-us': '/covers/usum-expanded.png',
   'hr-usum-expanded-um': '/covers/usum-expanded.png',
+  'hr-radical-red-v': '/covers/radical-red.webp',
+  'hr-renegade-platinum-v': '/covers/renegade-platinum.webp',
+  'hr-bb2-vw2-bb': '/covers/blaze-black-2.webp',
+  'hr-bb2-vw2-vw': '/covers/blaze-black-2.webp',
+  'hr-inclement-emerald-v': '/covers/inclement-emerald.webp',
   'fg-anil-v': '/covers/anil.png',
 };
 
 export const GAME_COVERS: Record<string, string> = {
+  '055b303b-0560-5c7c-bcc9-2c0f5aec4d05': '/covers/amarillo.webp',
+  'd371d498-7aac-51d3-86ac-391786054997': '/covers/cristal.webp',
   'ed0ae63f-80ee-59ce-99f6-d31ca402f5b1': '/covers/esmeralda.png',
   '002b52fc-4f25-5d6c-b5b6-829dda75735c': '/covers/platino.png',
+  '2d36f2cb-6638-51de-9b02-3ab141ec0c55': '/covers/arceus.webp',
+  'fe9111a6-dc3a-5212-a2c6-6ae9515c39b5': '/covers/leyendas-za.webp',
   'hr-usum-expanded': '/covers/usum-expanded.png',
+  'hr-radical-red': '/covers/radical-red.webp',
+  'hr-renegade-platinum': '/covers/renegade-platinum.webp',
+  'hr-blaze-black-2': '/covers/blaze-black-2.webp',
+  'hr-inclement-emerald': '/covers/inclement-emerald.webp',
   'fg-anil': '/covers/anil.png',
 };
 

@@ -509,16 +509,42 @@
   list-style: none;
 }
 
-.hof-moves li {
-  padding: 4px 8px;
+.hof-moves li,
+.hof-move {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
   background: var(--card-chip);
   border: 1px solid var(--card-line);
   border-radius: 8px;
   font-weight: 700;
   font-size: 0.72rem;
-  white-space: nowrap;
+  min-width: 0;
+}
+
+.hof-move--typed {
+  --move-color: #64748b;
+  background: color-mix(in srgb, var(--move-color) 14%, var(--card-chip));
+  border-color: color-mix(in srgb, var(--move-color) 42%, var(--card-line));
+}
+
+.hof-move__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: var(--move-color);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.hof-move__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hof-why {

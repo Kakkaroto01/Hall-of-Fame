@@ -60,6 +60,7 @@ export function EntryDetail() {
   const [showPokepaste, setShowPokepaste] = useState(false);
   const [copiedPaste, setCopiedPaste] = useState(false);
   const [activeMegaId, setActiveMegaId] = useState<string | null>(null);
+  const [compareStageId, setCompareStageId] = useState<string>('');
 
   useEffect(() => {
     let alive = true;
@@ -118,6 +119,22 @@ export function EntryDetail() {
       ? { ...entry, ...stageMon }
       : entry
     : null;
+
+  const compareSnapshot = compareStageId
+    ? compareStageId === '__current__'
+      ? null
+      : snapshots.find((s) => s.id === compareStageId) ?? null
+    : null;
+  const compareActive = Boolean(compareStageId);
+  const compareRaw: LocalRow | null = useMemo(() => {
+    if (!entry || !compareActive) return null;
+    if (compareStageId === '__current__') return entry;
+    const m = compareSnapshot?.team?.find((row) => String(row.id) === entryId) ?? null;
+    return m ? { ...entry, ...m } : null;
+  }, [entry, compareActive, compareStageId, compareSnapshot, entryId]);
+  const compareForm = compareRaw ? resolveForm(compareRaw.form_id as string, compareRaw) : undefined;
+  const compareLabel = compareStageId === '__current__' ? 'Actual' : (compareSnapshot?.label ?? '');
+  const activeStageLabel = activeSnapshot?.label ?? 'Actual';
 
   const siblingIds = useMemo(() => {
     if (activeSnapshot?.team && activeSnapshot.team.length > 0) {
@@ -376,26 +393,116 @@ export function EntryDetail() {
       </div>
 
       {snapshots.length > 0 && (
-        <div className="seg" role="tablist" aria-label="Etapa del Pokémon">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!activeSnapshot}
-            onClick={() => setSearchParams({})}
-          >
-            Actual
-          </button>
-          {snapshots.map((s) => (
+        <div className="stage-bar-row">
+          <div className="seg stage-scroll" role="tablist" aria-label="Etapa del Pokémon">
             <button
-              key={s.id}
               type="button"
               role="tab"
-              aria-selected={activeSnapshot?.id === s.id}
-              onClick={() => setSearchParams({ stage: s.id })}
+              aria-selected={!activeSnapshot}
+              onClick={() => {
+                setSearchParams({});
+                if (compareStageId === '__current__') setCompareStageId('');
+              }}
             >
-              {s.label}
+              Actual
             </button>
-          ))}
+            {snapshots.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSnapshot?.id === s.id}
+                onClick={() => {
+                  setSearchParams({ stage: s.id });
+                  if (compareStageId === s.id) setCompareStageId('');
+                }}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="compare-picker">
+            <span className="compare-picker__label">Comparar con</span>
+            <select
+              value={compareStageId}
+              aria-label="Comparar con otra etapa"
+              onChange={(e) => setCompareStageId(e.target.value)}
+            >
+              <option value="">Sin comparación</option>
+              {activeSnapshot && <option value="__current__">Actual</option>}
+              {snapshots
+                .filter((s) => s.id !== activeSnapshot?.id)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>{s.label}</option>
+                ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {compareActive && compareRaw && (
+        <div className="panel compare-panel">
+          <div className="section-head">
+            <div>
+              <h2>Comparativa: {compareLabel} → {activeStageLabel}</h2>
+              <p className="muted small">
+                El hexágono superpone ambas etapas para ver cómo evolucionó {title}.
+              </p>
+            </div>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCompareStageId('')}>
+              Quitar comparación
+            </button>
+          </div>
+          <div className="compare-grid">
+            <div className="compare-item">
+              <span className="compare-item__label">Nivel</span>
+              <strong className="compare-item__val num">
+                {compareRaw.level != null ? `Nv. ${String(compareRaw.level)}` : '—'} → {shownEntry.level != null ? `Nv. ${String(shownEntry.level)}` : '—'}
+                {typeof compareRaw.level === 'number' && typeof shownEntry.level === 'number' && shownEntry.level !== compareRaw.level && (
+                  <span className={shownEntry.level > compareRaw.level ? 'delta-up' : 'delta-down'}>
+                    {' '}({shownEntry.level > compareRaw.level ? `+${shownEntry.level - compareRaw.level}` : shownEntry.level - compareRaw.level})
+                  </span>
+                )}
+              </strong>
+            </div>
+            <div className="compare-item">
+              <span className="compare-item__label">Especie / Forma</span>
+              <strong className="compare-item__val">
+                {speciesNameOf(compareForm)} → {speciesName}
+              </strong>
+            </div>
+            <div className="compare-item">
+              <span className="compare-item__label">Objeto</span>
+              <strong className="compare-item__val">
+                {String(compareRaw.held_item || 'Ninguno')} → {String(shownEntry.held_item || 'Ninguno')}
+              </strong>
+            </div>
+            <div className="compare-item">
+              <span className="compare-item__label">Habilidad</span>
+              <strong className="compare-item__val">
+                {String(compareRaw.ability || '—')} → {String(shownEntry.ability || '—')}
+              </strong>
+            </div>
+          </div>
+          {(() => {
+            const oldMoves = new Set(((compareRaw.moves as string[] | null) ?? []).filter(Boolean));
+            const newMoves = new Set(((shownEntry.moves as string[] | null) ?? []).filter(Boolean));
+            const added = Array.from(newMoves).filter((m) => !oldMoves.has(m));
+            const removed = Array.from(oldMoves).filter((m) => !newMoves.has(m));
+            if (added.length === 0 && removed.length === 0) return null;
+            return (
+              <div className="actions" style={{ gap: 6 }}>
+                <span className="small muted" style={{ fontWeight: 700 }}>Movimientos:</span>
+                {added.map((m) => (
+                  <span key={`add-${m}`} className="chip chip--added">+ {m}</span>
+                ))}
+                {removed.map((m) => (
+                  <span key={`rem-${m}`} className="chip chip--removed">− {m}</span>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -464,6 +571,11 @@ export function EntryDetail() {
             ivs={ivs}
             evs={evs}
             nature={shownEntry.nature ? String(shownEntry.nature) : null}
+            compareStats={compareRaw ? ((compareRaw.stats as StatBlock | null) ?? null) : null}
+            compareIvs={compareRaw ? ((compareRaw.ivs as StatBlock | null) ?? null) : null}
+            compareEvs={compareRaw ? ((compareRaw.evs as StatBlock | null) ?? null) : null}
+            activeLabel={activeStageLabel}
+            compareLabel={compareLabel}
           />
 
           <div className="panel">

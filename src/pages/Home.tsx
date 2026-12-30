@@ -160,8 +160,8 @@ export function Home() {
               </p>
             </div>
           </div>
-          <div className="actions">
-            <Link to={`/lockes/${spotlight.id}/pokemon/nuevo`} className="btn btn--primary btn--sm">
+          <div className="spotlight__actions">
+            <Link to={`/lockes/${spotlight.id}/pokemon/nuevo`} className="btn btn--primary btn--sm spotlight__primary">
               <PlusIcon size={15} />
               <span>Añadir Pokémon</span>
             </Link>

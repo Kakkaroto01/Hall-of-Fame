@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { StatBlock } from '../import/types';
 import { animatedUrl, spriteCandidates, type SpriteSet } from '../catalog/sprites';
+import { resolveMoveInfo } from '../catalog/moves';
+import { useNames } from '../catalog/useNames';
 import { Medal } from './Medal';
 import { SparkleDotIcon, SyncIcon } from './Icons';
 import { TypeIcon } from './TypeIcon';
@@ -59,6 +61,7 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
   const candidates = spriteCandidates({ pokeapiId: data.pokeapiId, set: data.spriteSet, shiny: data.shiny, base: spriteBase });
   const { url, loading, onError: onStaticError } = useSprite(candidates, data.spriteUrl);
   const anim = data.spriteUrl ? null : animatedUrl({ pokeapiId: data.pokeapiId, set: data.spriteSet, shiny: data.shiny, base: spriteBase });
+  const nameTables = useNames();
 
   useEffect(() => {
     if (!playing) return;
@@ -256,7 +259,27 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
 
           {data.moves.length > 0 && (
             <ul className="hof-moves" aria-label="Movimientos">
-              {data.moves.map((m) => <li key={m}>{m}</li>)}
+              {data.moves.map((m, idx) => {
+                const info = resolveMoveInfo(m, nameTables?.display ?? null, nameTables?.en ?? null);
+                const mType = info.type ?? 'normal';
+                const hasType = Boolean(info.type);
+                const mTypeEs = info.type ? (TYPE_NAME_ES[info.type] ?? info.type) : undefined;
+                return (
+                  <li
+                    key={`${m}-${idx}`}
+                    className={hasType ? 'hof-move hof-move--typed' : 'hof-move'}
+                    style={hasType ? ({ ['--move-color' as string]: typeSolidFor(mType) }) : undefined}
+                    title={mTypeEs ? `${m} (${mTypeEs})` : m}
+                  >
+                    {hasType && (
+                      <span className="hof-move__icon" aria-hidden="true">
+                        <TypeIcon type={mType} size={11} framed={false} />
+                      </span>
+                    )}
+                    <span className="hof-move__name">{m}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
