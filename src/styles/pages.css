@@ -956,8 +956,30 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hof-doors {
+  .hof-doors:not([data-forced='true']) {
     display: none !important;
+  }
+
+  /* Cuando el usuario pulsa explícitamente "Puertas del Salón", reproducimos la animación */
+  .hof-doors[data-forced='true'] {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .hof-doors[data-forced='true'] .hof-doors__beam {
+    animation-duration: 2.3s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .hof-doors[data-forced='true'] .hof-doors__leaf--left,
+  .hof-doors[data-forced='true'] .hof-doors__leaf--right {
+    animation-duration: 2.3s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .hof-doors[data-forced='true'] .hof-doors__seal {
+    animation-duration: 2.25s !important;
+    animation-iteration-count: 1 !important;
   }
 
   .parade,

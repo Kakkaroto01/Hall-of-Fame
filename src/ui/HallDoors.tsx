@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const REPLAY_DOORS_EVENT = 'hof:replay-doors';
 
@@ -17,7 +17,9 @@ export function HallDoors() {
     }
     return true;
   });
+  const [forced, setForced] = useState(false);
   const [runId, setRunId] = useState(1);
+  const openedAtRef = useRef<number>(Date.now());
 
   const dismiss = useCallback(() => {
     setVisible(false);
@@ -25,6 +27,8 @@ export function HallDoors() {
 
   useEffect(() => {
     const onReplay = () => {
+      openedAtRef.current = Date.now();
+      setForced(true);
       setRunId((n) => n + 1);
       setVisible(true);
     };
@@ -36,6 +40,7 @@ export function HallDoors() {
     if (!visible) return;
     const doneTimer = window.setTimeout(() => setVisible(false), 2450);
     const onKey = (e: KeyboardEvent) => {
+      if (Date.now() - openedAtRef.current < 220) return;
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
         setVisible(false);
       }
@@ -53,6 +58,7 @@ export function HallDoors() {
     <div
       key={runId}
       className="hof-doors"
+      data-forced={forced}
       role="presentation"
       onClick={dismiss}
     >
