@@ -647,6 +647,17 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
+.parade__move[data-ink='dark'] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--move-color) 92%, #fff 8%), var(--move-color));
+  border-color: color-mix(in srgb, var(--move-color) 62%, #ffffff 38%);
+  color: #181a1f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.parade__move[data-ink='dark'] .type-glyph-img {
+  filter: brightness(0) opacity(0.84);
+}
+
 .parade__dots {
   display: flex;
   gap: 8px;
@@ -1284,15 +1295,15 @@
 .home-move-row__type {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 2px 9px 2px 2px;
   border-radius: var(--r-full);
-  background: var(--move-color);
-  color: #ffffff;
-  font-size: 0.68rem;
+  background: color-mix(in srgb, var(--move-color) 16%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--move-color) 42%, var(--line));
+  color: var(--fg);
+  font-size: 0.69rem;
   font-weight: 800;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: var(--inner-light);
   white-space: nowrap;
 }
 

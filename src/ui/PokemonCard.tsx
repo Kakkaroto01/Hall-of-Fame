@@ -291,7 +291,7 @@ export function PokemonCard({ data, spriteBase, startFlipped = false, detailHref
                   >
                     {hasType && (
                       <span className="hof-move__icon" aria-hidden="true">
-                        <TypeIcon type={mType} size={11} framed={false} />
+                        <TypeIcon type={mType} size={17} />
                       </span>
                     )}
                     <span className="hof-move__name">{m}</span>

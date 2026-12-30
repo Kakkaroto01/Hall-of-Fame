@@ -18,7 +18,7 @@ import { TypeIcon } from '../ui/TypeIcon';
 import { Medal } from '../ui/Medal';
 import { AmbientMotes } from '../ui/AmbientMotes';
 import { CardDeal } from '../ui/motion';
-import { TYPE_NAME_ES, typeSolidFor } from '../ui/typeStyle';
+import { TYPE_NAME_ES, isLightType, typeSolidFor } from '../ui/typeStyle';
 import {
   ArrowLeftIcon,
   ChevronRightIcon,
@@ -279,6 +279,7 @@ export function HallOfFame() {
                     <li
                       key={`${mv}-${idx}`}
                       className="parade__move"
+                      data-ink={isLightType(mType) ? 'dark' : 'light'}
                       style={{ ['--move-color' as string]: typeSolidFor(mType) }}
                       title={mTypeEs}
                     >

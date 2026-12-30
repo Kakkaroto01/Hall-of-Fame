@@ -627,7 +627,7 @@ export function EntryDetail() {
                     >
                       <div className="home-move-row__meta">
                         <span className="home-move-row__type" title={mTypeEs}>
-                          <TypeIcon type={mType} size={13} framed={false} />
+                          <TypeIcon type={mType} size={17} />
                           <span>{mTypeEs}</span>
                         </span>
                         {catLabel && <span className="home-move-row__cat">{catLabel}</span>}

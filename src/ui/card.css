@@ -606,9 +606,7 @@
   place-items: center;
   width: 17px;
   height: 17px;
-  border-radius: 5px;
-  background: var(--move-color);
-  color: #ffffff;
+  border-radius: 50%;
   flex-shrink: 0;
 }
 
