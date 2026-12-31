@@ -11,6 +11,7 @@ import { stageOrderIndex } from '../domain/stages';
 import { useSprite } from '../ui/useSprite';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { TypeBadge } from '../ui/TypeBadge';
+import { typeSolidFor } from '../ui/typeStyle';
 import { EmptyState } from '../ui/EmptyState';
 import { SparklesIcon, SwordsIcon, TrophyIcon } from '../ui/Icons';
 
@@ -166,6 +167,13 @@ export function PokedexDetail() {
     [speciesId],
   );
 
+  const primaryFallbackTypes = useMemo(() => {
+    const first = shownSpecimens[0];
+    if (!first) return [];
+    const form = resolveForm(first.entry.form_id as string | undefined, first.entry);
+    return [form?.type1, form?.type2].filter((t): t is string => Boolean(t));
+  }, [resolveForm, shownSpecimens]);
+
   if (data === undefined) {
     return (
       <section className="page">
@@ -250,7 +258,7 @@ export function PokedexDetail() {
             Todavía no tienes ningún {displayName} registrado en tus lockes.
           </p>
         ) : (
-          <ul className="list">
+          <ul className="dex-specimen-list">
             {shownSpecimens.map(({ key, entryId, locke, entry, stageLabel, hasFullDetail }) => {
               const gameMeta = resolveLockeGame(locke);
               const form = resolveForm(entry.form_id as string | undefined, entry);
@@ -259,60 +267,66 @@ export function PokedexDetail() {
               const shiny = Boolean(entry.is_shiny);
               const moves = ((entry.moves as string[] | null) ?? []).filter(Boolean);
               const types = [form?.type1, form?.type2].filter((t): t is string => Boolean(t));
+              const details = [
+                entry.nature ? `Nat. ${String(entry.nature)}` : null,
+                entry.ability ? `Hab. ${String(entry.ability)}` : null,
+                entry.held_item ? `Obj. ${String(entry.held_item)}` : null,
+              ].filter((d): d is string => Boolean(d));
               return (
-                <li key={key} className="item">
-                  <div className="actions" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', flex: 1, minWidth: 0 }}>
+                <li
+                  key={key}
+                  className="dex-specimen"
+                  style={{ ['--specimen-color' as string]: typeSolidFor(types[0]) }}
+                >
+                  <div className="dex-specimen__media">
                     <FormSprite
                       pokeapiId={form?.pokeapi_id ?? species.id}
                       alt={title}
                       set={gameMeta.spriteSet}
                       shiny={shiny}
                     />
-                    <div className="item__main">
-                      <div className="actions">
-                        <h3>{title}</h3>
-                        {entry.level != null && <span className="pill pill--gold">Nv. {String(entry.level)}</span>}
-                        {shiny && (
-                          <span className="pill pill--gold">
-                            <SparklesIcon size={12} />
-                            <span>Variocolor</span>
-                          </span>
-                        )}
-                        {isDead && <span className="pill" data-status="lost">Caído</span>}
-                      </div>
-
-                      <div className="actions">
-                        <span className="pill">{String(locke.title ?? 'Locke')}</span>
-                        {gameMeta.gameName && (
-                          <span className="game-pill" style={{ ['--game-accent' as string]: gameMeta.accent }}>
-                            <span className="game-pill__dot" />
-                            <span>{gameMeta.gameName}</span>
-                            {gameMeta.generation && <span>· Gen {gameMeta.generation}</span>}
-                          </span>
-                        )}
-                        {stageLabel && <span className="muted small">Etapa: {stageLabel}</span>}
-                      </div>
-
-                      <p className="muted small">
-                        {[
-                          entry.nature ? `Nat. ${String(entry.nature)}` : null,
-                          entry.ability ? `Hab. ${String(entry.ability)}` : null,
-                          entry.held_item ? `Obj. ${String(entry.held_item)}` : null,
-                          moves.length > 0 ? moves.join(' / ') : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || 'Sin detalles adicionales'}
-                      </p>
-
-                      {types.length > 0 && (
-                        <div className="actions">
-                          {types.map((t) => <TypeBadge key={t} type={t} />)}
-                        </div>
-                      )}
-                    </div>
                   </div>
 
-                  <div className="actions">
+                  <div className="dex-specimen__body">
+                    <div className="dex-specimen__head">
+                      <h3>{title}</h3>
+                      {entry.level != null && <span className="pill pill--gold">Nv. {String(entry.level)}</span>}
+                      {shiny && (
+                        <span className="pill pill--gold">
+                          <SparklesIcon size={12} />
+                          <span>Variocolor</span>
+                        </span>
+                      )}
+                      {isDead && <span className="pill" data-status="lost">Caído</span>}
+                      {types.map((t) => <TypeBadge key={t} type={t} />)}
+                    </div>
+
+                    <div className="dex-specimen__meta">
+                      <span className="pill">{String(locke.title ?? 'Locke')}</span>
+                      {gameMeta.gameName && (
+                        <span className="game-pill" style={{ ['--game-accent' as string]: gameMeta.accent }}>
+                          <span className="game-pill__dot" />
+                          <span>{gameMeta.gameName}</span>
+                          {gameMeta.generation && <span>· Gen {gameMeta.generation}</span>}
+                        </span>
+                      )}
+                      {stageLabel && <span className="muted small">Etapa: {stageLabel}</span>}
+                    </div>
+
+                    <p className="dex-specimen__facts muted small">
+                      {details.length > 0 ? details.join(' · ') : 'Sin detalles adicionales'}
+                    </p>
+
+                    {moves.length > 0 && (
+                      <ul className="dex-specimen__moves" aria-label="Movimientos">
+                        {moves.map((mv, idx) => (
+                          <li key={`${mv}-${idx}`} className="dex-specimen__move">{mv}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="dex-specimen__actions">
                     {hasFullDetail && (
                       <Link to={`/lockes/${locke.id}/pokemon/${entryId}`} className="btn btn--primary btn--sm">
                         <span>Ficha HOME</span>
@@ -339,11 +353,29 @@ export function PokedexDetail() {
       </div>
 
       {forms.length === 0 ? (
-        <div className="panel" style={{ justifyItems: 'center', textAlign: 'center' }}>
-          <FormSprite pokeapiId={species.id} alt={displayName} />
-          <p className="muted small">
-            Mostrando sprite oficial de #{species.id} {displayName}.
-          </p>
+        <div className="pokedex-grid">
+          <div
+            className="dex-card"
+            data-owned={specimens.length > 0 ? 'true' : undefined}
+            style={{ alignItems: 'center', textAlign: 'center' }}
+          >
+            <div className="dex-card__head" style={{ width: '100%' }}>
+              <span className="dex-card__num">#{String(species.id).padStart(4, '0')}</span>
+              <span className="muted small">Base</span>
+            </div>
+            <div className="dex-card__sprite" style={{ width: '100%', height: 108 }}>
+              <FormSprite pokeapiId={species.id} alt={displayName} />
+            </div>
+            <div>
+              <h3 className="dex-card__name">{displayName}</h3>
+              <p className="muted small">Sprite oficial</p>
+            </div>
+            {primaryFallbackTypes.length > 0 && (
+              <div className="dex-card__types" style={{ justifyContent: 'center' }}>
+                {primaryFallbackTypes.map((t) => <TypeBadge key={t} type={t} />)}
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="pokedex-grid">
