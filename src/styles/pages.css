@@ -1114,23 +1114,20 @@
   gap: 5px;
 }
 
-/* Ejemplares del usuario en PokedexDetail */
+/* Ejemplares del usuario en PokedexDetail (adaptativo por tamaño de la propia tarjeta) */
 .dex-specimen-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 680px), 1fr));
   gap: 14px;
 }
 
 .dex-specimen {
   --specimen-color: var(--primary);
-  display: grid;
-  grid-template-columns: 108px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 18px 20px;
-  padding: 18px 20px;
+  container-type: inline-size;
+  min-width: 0;
   border-radius: var(--r-lg);
   background: linear-gradient(
     135deg,
@@ -1145,6 +1142,14 @@
 .dex-specimen:hover {
   border-color: color-mix(in srgb, var(--specimen-color) 48%, var(--line-strong));
   box-shadow: var(--shadow-sm), var(--inner-light);
+}
+
+.dex-specimen__inner {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 20px;
+  padding: 18px 20px;
 }
 
 .dex-specimen__media {
@@ -1171,6 +1176,7 @@
   display: grid;
   gap: 8px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .dex-specimen__head,
@@ -1179,6 +1185,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 7px 9px;
+  min-width: 0;
+}
+
+.dex-specimen__meta .game-pill {
+  max-width: 100%;
 }
 
 .dex-specimen__head h3 {
@@ -1221,10 +1232,11 @@
   gap: 8px;
 }
 
-@media (max-width: 820px) {
-  .dex-specimen {
+@container (max-width: 760px) {
+  .dex-specimen__inner {
     grid-template-columns: 92px minmax(0, 1fr);
-    gap: 14px;
+    align-items: start;
+    gap: 14px 16px;
     padding: 15px 16px;
   }
 
@@ -1241,8 +1253,8 @@
   }
 }
 
-@media (max-width: 520px) {
-  .dex-specimen {
+@container (max-width: 420px) {
+  .dex-specimen__inner {
     grid-template-columns: minmax(0, 1fr);
   }
 

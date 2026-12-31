@@ -278,67 +278,69 @@ export function PokedexDetail() {
                   className="dex-specimen"
                   style={{ ['--specimen-color' as string]: typeSolidFor(types[0]) }}
                 >
-                  <div className="dex-specimen__media">
-                    <FormSprite
-                      pokeapiId={form?.pokeapi_id ?? species.id}
-                      alt={title}
-                      set={gameMeta.spriteSet}
-                      shiny={shiny}
-                    />
-                  </div>
-
-                  <div className="dex-specimen__body">
-                    <div className="dex-specimen__head">
-                      <h3>{title}</h3>
-                      {entry.level != null && <span className="pill pill--gold">Nv. {String(entry.level)}</span>}
-                      {shiny && (
-                        <span className="pill pill--gold">
-                          <SparklesIcon size={12} />
-                          <span>Variocolor</span>
-                        </span>
-                      )}
-                      {isDead && <span className="pill" data-status="lost">Caído</span>}
-                      {types.map((t) => <TypeBadge key={t} type={t} />)}
+                  <div className="dex-specimen__inner">
+                    <div className="dex-specimen__media">
+                      <FormSprite
+                        pokeapiId={form?.pokeapi_id ?? species.id}
+                        alt={title}
+                        set={gameMeta.spriteSet}
+                        shiny={shiny}
+                      />
                     </div>
 
-                    <div className="dex-specimen__meta">
-                      <span className="pill">{String(locke.title ?? 'Locke')}</span>
-                      {gameMeta.gameName && (
-                        <span className="game-pill" style={{ ['--game-accent' as string]: gameMeta.accent }}>
-                          <span className="game-pill__dot" />
-                          <span>{gameMeta.gameName}</span>
-                          {gameMeta.generation && <span>· Gen {gameMeta.generation}</span>}
-                        </span>
+                    <div className="dex-specimen__body">
+                      <div className="dex-specimen__head">
+                        <h3>{title}</h3>
+                        {entry.level != null && <span className="pill pill--gold">Nv. {String(entry.level)}</span>}
+                        {shiny && (
+                          <span className="pill pill--gold">
+                            <SparklesIcon size={12} />
+                            <span>Variocolor</span>
+                          </span>
+                        )}
+                        {isDead && <span className="pill" data-status="lost">Caído</span>}
+                        {types.map((t) => <TypeBadge key={t} type={t} />)}
+                      </div>
+
+                      <div className="dex-specimen__meta">
+                        <span className="pill">{String(locke.title ?? 'Locke')}</span>
+                        {gameMeta.gameName && (
+                          <span className="game-pill" style={{ ['--game-accent' as string]: gameMeta.accent }}>
+                            <span className="game-pill__dot" />
+                            <span>{gameMeta.gameName}</span>
+                            {gameMeta.generation && <span>· Gen {gameMeta.generation}</span>}
+                          </span>
+                        )}
+                        {stageLabel && <span className="muted small">Etapa: {stageLabel}</span>}
+                      </div>
+
+                      <p className="dex-specimen__facts muted small">
+                        {details.length > 0 ? details.join(' · ') : 'Sin detalles adicionales'}
+                      </p>
+
+                      {moves.length > 0 && (
+                        <ul className="dex-specimen__moves" aria-label="Movimientos">
+                          {moves.map((mv, idx) => (
+                            <li key={`${mv}-${idx}`} className="dex-specimen__move">{mv}</li>
+                          ))}
+                        </ul>
                       )}
-                      {stageLabel && <span className="muted small">Etapa: {stageLabel}</span>}
                     </div>
 
-                    <p className="dex-specimen__facts muted small">
-                      {details.length > 0 ? details.join(' · ') : 'Sin detalles adicionales'}
-                    </p>
-
-                    {moves.length > 0 && (
-                      <ul className="dex-specimen__moves" aria-label="Movimientos">
-                        {moves.map((mv, idx) => (
-                          <li key={`${mv}-${idx}`} className="dex-specimen__move">{mv}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div className="dex-specimen__actions">
-                    {hasFullDetail && (
-                      <Link to={`/lockes/${locke.id}/pokemon/${entryId}`} className="btn btn--primary btn--sm">
-                        <span>Ficha HOME</span>
+                    <div className="dex-specimen__actions">
+                      {hasFullDetail && (
+                        <Link to={`/lockes/${locke.id}/pokemon/${entryId}`} className="btn btn--primary btn--sm">
+                          <span>Ficha HOME</span>
+                        </Link>
+                      )}
+                      <Link to={`/lockes/${locke.id}`} className="btn btn--secondary btn--sm">
+                        <span>Ver locke</span>
                       </Link>
-                    )}
-                    <Link to={`/lockes/${locke.id}`} className="btn btn--secondary btn--sm">
-                      <span>Ver locke</span>
-                    </Link>
-                    <Link to={`/hall/${locke.id}`} className="btn btn--ghost btn--sm">
-                      <TrophyIcon size={14} />
-                      <span>Hall</span>
-                    </Link>
+                      <Link to={`/hall/${locke.id}`} className="btn btn--ghost btn--sm">
+                        <TrophyIcon size={14} />
+                        <span>Hall</span>
+                      </Link>
+                    </div>
                   </div>
                 </li>
               );
